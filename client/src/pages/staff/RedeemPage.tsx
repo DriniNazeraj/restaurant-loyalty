@@ -21,6 +21,9 @@ import {
 
 const DONE_RESET_MS = 6000;
 
+type WithReward = ContactWithReward & { reward: NonNullable<ContactWithReward["reward"]> };
+const hasReward = (c: ContactWithReward): c is WithReward => c.reward !== null;
+
 function errorResult(error: unknown, fallback: string): RedeemResult {
   // 404 covers unknown codes AND other restaurants' codes: same copy either way.
   if (error instanceof ApiError && error.code === "NOT_FOUND") return { kind: "not_found" };
@@ -38,7 +41,7 @@ export default function RedeemPage() {
   const [result, setResult] = useState<RedeemResult | null>(null);
   const [showPhone, setShowPhone] = useState(false);
   const [phone, setPhone] = useState("");
-  const [phoneMatches, setPhoneMatches] = useState<ContactWithReward[] | null>(null);
+  const [phoneMatches, setPhoneMatches] = useState<WithReward[] | null>(null);
   const lastChecked = useRef("");
   const otpRef = useRef<HTMLInputElement>(null);
 
@@ -112,10 +115,13 @@ export default function RedeemPage() {
     try {
       const data = await api.listContacts(token, { q, limit: 5 });
       const digits = q.replace(/\D/g, "").replace(/^0+/, "");
-      const matches = data.contacts.filter((c) => c.phoneE164.replace(/\D/g, "").endsWith(digits.slice(-8)));
-      if (matches.length === 0) setResult({ kind: "not_found" });
-      else if (matches.length === 1) setResult(resultFromReward(matches[0].reward, matches[0].name));
-      else setPhoneMatches(matches);
+      const byPhone = data.contacts.filter((c) => c.phoneE164.replace(/\D/g, "").endsWith(digits.slice(-8)));
+      const matches = byPhone.filter(hasReward);
+      // Counter-created customers have no welcome reward (reward: null): show the shared "none yet" copy, not "unknown code".
+      if (matches.length === 1) setResult(resultFromReward(matches[0].reward, matches[0].name));
+      else if (matches.length > 1) setPhoneMatches(matches);
+      else if (byPhone.length > 0) setResult({ kind: "no_welcome", name: byPhone[0].name });
+      else setResult({ kind: "not_found" });
     } catch (error) {
       setResult(errorResult(error, "Couldn't search contacts."));
     } finally {

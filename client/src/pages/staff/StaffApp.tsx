@@ -4,6 +4,7 @@ import { RequireAuth } from "@/components/staff/RequireAuth";
 import { StaffShell } from "@/components/staff/StaffShell";
 import { Navigate, Route, Switch } from "@/lib/router";
 
+const StampsPage = lazy(() => import("@/pages/staff/StampsPage"));
 const RedeemPage = lazy(() => import("@/pages/staff/RedeemPage"));
 const ContactsPage = lazy(() => import("@/pages/staff/ContactsPage"));
 const QrCardPage = lazy(() => import("@/pages/staff/QrCardPage"));
@@ -17,6 +18,7 @@ export default function StaffApp() {
       <StaffShell>
         <Suspense fallback={<div className="h-40 animate-pulse rounded-2xl bg-muted" aria-busy="true" />}>
           <Switch>
+            <Route path="/admin/stamps" component={StampsPage} />
             <Route path="/admin/redeem" component={RedeemPage} />
             <Route path="/admin/contacts" component={ContactsPage} />
             <Route path="/admin/qr" component={QrCardPage} />
@@ -29,7 +31,7 @@ export default function StaffApp() {
               </OwnerOnly>
             </Route>
             <Route>
-              <Navigate to="/admin/redeem" />
+              <Navigate to="/admin/stamps" />
             </Route>
           </Switch>
         </Suspense>

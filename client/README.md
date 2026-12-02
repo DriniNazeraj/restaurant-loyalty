@@ -30,10 +30,11 @@ Customer (no login):
 - `/r/:slug` — landing + form (name, phone, email, optional day+month birthday, unticked marketing consent)
 - `/r/:slug/reward/:token` — on-screen reward code
 
-Staff (JWT, default screen after login is Redeem):
+Staff (JWT, default screen after login is Stamp):
 
 - `/admin/login`
-- `/admin` → `/admin/redeem`
+- `/admin` → `/admin/stamps`
+- `/admin/stamps` (phone lookup + add stamp, give card reward, add counter customer)
 - `/admin/redeem`
 - `/admin/contacts` (search + export CSV)
 - `/admin/qr` (printable table card placeholder)

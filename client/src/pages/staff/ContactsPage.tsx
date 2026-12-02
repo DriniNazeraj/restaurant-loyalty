@@ -29,6 +29,7 @@ import type {
 } from "@/lib/api-types";
 import { getStaffToken, isOwner, useStaffSession } from "@/lib/auth";
 import { formatBirthday, formatDate, formatDateTime } from "@/lib/format";
+import { NO_QR_REWARD_COPY } from "@/lib/redeem-result";
 import { useDebounced } from "@/lib/use-debounced";
 
 const PAGE_SIZE = 50;
@@ -96,7 +97,7 @@ export default function ContactsPage() {
 
   return (
     <div>
-      <PageHeader title="Contacts" description="Everyone who claimed a reward. Search, filter and export." />
+      <PageHeader title="Contacts" description="Everyone who joined or was added at the counter. Search, filter and export." />
 
       <div className="mt-6 flex flex-col gap-3 lg:flex-row lg:items-start">
         <div className="relative min-w-0 flex-1">
@@ -254,7 +255,7 @@ export default function ContactsPage() {
                         <ConsentBadge consented={c.marketingConsent} />
                       </TableCell>
                       <TableCell>
-                        <RewardBadge status={c.reward.status} />
+                        <RewardCell reward={c.reward} />
                       </TableCell>
                       <TableCell>{formatDate(c.createdAt)}</TableCell>
                     </TableRow>
@@ -272,7 +273,7 @@ export default function ContactsPage() {
                   >
                     <div className="flex items-start justify-between gap-3">
                       <p className="font-semibold text-ink">{c.name}</p>
-                      <RewardBadge status={c.reward.status} />
+                      <RewardCell reward={c.reward} />
                     </div>
                     <p className="mt-1 text-sm text-ink-muted tabular-nums">
                       {c.phoneE164} · {formatDate(c.createdAt)}
@@ -346,6 +347,11 @@ function Pagination({ page, totalPages, total, onPage }: { page: number; totalPa
   );
 }
 
+/** Counter-created customers have no welcome reward until they scan the QR (reward: null). */
+function RewardCell({ reward }: { reward: ContactWithReward["reward"] }) {
+  return reward ? <RewardBadge status={reward.status} /> : <span className="text-sm text-ink-muted">None yet</span>;
+}
+
 function ContactSheet({
   contact,
   owner,
@@ -365,6 +371,7 @@ function ContactSheet({
     if (!token || !contact) return;
     setPending(true);
     try {
+      if (!contact.reward) return;
       const data = await api.undoRedeem(token, contact.reward.code);
       toast.success("Reward marked as not used");
       onChanged({ ...contact, reward: data.reward });
@@ -400,20 +407,26 @@ function ContactSheet({
               </dd>
               <dt className="text-ink-muted">Reward</dt>
               <dd className="flex flex-col gap-1">
-                <span className="font-mono font-bold">{contact.reward.code}</span>
-                <RewardBadge status={contact.reward.status} />
-                {contact.reward.redeemedAt ? (
-                  <span className="text-xs text-ink-muted">
-                    Used {formatDateTime(contact.reward.redeemedAt)}
-                    {contact.reward.redeemedBy ? ` by ${contact.reward.redeemedBy}` : ""}
-                  </span>
-                ) : null}
-                {contact.reward.expiresAt ? (
-                  <span className="text-xs text-ink-muted">Expires {formatDate(contact.reward.expiresAt)}</span>
-                ) : null}
+                {contact.reward ? (
+                  <>
+                    <span className="font-mono font-bold">{contact.reward.code}</span>
+                    <RewardBadge status={contact.reward.status} />
+                    {contact.reward.redeemedAt ? (
+                      <span className="text-xs text-ink-muted">
+                        Used {formatDateTime(contact.reward.redeemedAt)}
+                        {contact.reward.redeemedBy ? ` by ${contact.reward.redeemedBy}` : ""}
+                      </span>
+                    ) : null}
+                    {contact.reward.expiresAt ? (
+                      <span className="text-xs text-ink-muted">Expires {formatDate(contact.reward.expiresAt)}</span>
+                    ) : null}
+                  </>
+                ) : (
+                  <span className="text-ink-muted">{NO_QR_REWARD_COPY}</span>
+                )}
               </dd>
             </dl>
-            {owner && contact.reward.status === "redeemed" ? (
+            {owner && contact.reward?.status === "redeemed" ? (
               <div className="px-4 pb-4">
                 <Button variant="outline" className="h-11 rounded-xl" onClick={() => setConfirming(true)} disabled={pending}>
                   <RotateCcwIcon className="size-4" aria-hidden />

@@ -1,6 +1,6 @@
-import { CheckCircle2Icon, ClockIcon, Loader2Icon, TriangleAlertIcon, XCircleIcon } from "lucide-react";
+import { CheckCircle2Icon, ClockIcon, InfoIcon, Loader2Icon, TriangleAlertIcon, XCircleIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { RedeemResult } from "@/lib/redeem-result";
+import { NO_QR_REWARD_COPY, type RedeemResult } from "@/lib/redeem-result";
 import { formatDate, formatDateTime, relativeTime } from "@/lib/format";
 
 type Props = {
@@ -79,6 +79,16 @@ export function RewardResultCard({ result, pending, onRedeem, onReset }: Props) 
             No reward with that code
           </p>
           <p className="mt-1 text-sm text-ink-muted">Check the letters with the guest.</p>
+        </div>
+      );
+    case "no_welcome":
+      return (
+        <div className={`${base} border-l-ink-muted`} data-testid="redeem-result" data-state="no_welcome" role="status">
+          <p className="flex items-center gap-2 text-lg font-semibold text-ink">
+            <InfoIcon className="size-5" aria-hidden />
+            {NO_QR_REWARD_COPY}
+          </p>
+          <p className="mt-1 text-sm text-ink-muted">{result.name}</p>
         </div>
       );
     case "error":

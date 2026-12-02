@@ -27,7 +27,13 @@ export type PublicRestaurant = {
   rewardExpiryDays: number | null;
 };
 
-export type StaffRestaurant = PublicRestaurant & { timezone: string };
+export type StaffRestaurant = PublicRestaurant & {
+  timezone: string;
+  /** Stamps per card (3-20, default 5 [PH]). */
+  stampsRequired: number;
+  /** Full-card reward headline (default "Free dessert [PH]"). */
+  stampRewardTitle: string;
+};
 
 export type StaffUser = {
   id: string;
@@ -61,7 +67,8 @@ export type ContactWithReward = {
   consentedAt: string | null;
   consentText: string | null;
   createdAt: string;
-  reward: StaffRewardDetail;
+  /** null for counter-created customers who never scanned the QR (docs/api.md). */
+  reward: StaffRewardDetail | null;
 };
 
 export type Campaign = {
@@ -146,6 +153,8 @@ export type UpdateRestaurantSettingsRequest = Partial<{
   consentText: string;
   offerActive: boolean;
   rewardExpiryDays: number | null;
+  stampsRequired: number;
+  stampRewardTitle: string;
 }>;
 
 export type AudienceCountsResponse = {
@@ -160,3 +169,41 @@ export type CampaignInput = {
   audienceType: AudienceType;
   status?: "draft" | "ready";
 };
+
+// Stamp cards (docs/api.md "Counter Stamp Lookup & Stamp Cards", DESIGN.md §11)
+export type StampContact = { id: string; name: string; phoneE164: string };
+
+export type StampCard = {
+  id: string | null;
+  cardNumber: number;
+  stampCount: number;
+  stampsRequired: number;
+  stampsNeeded: number;
+  rewardTitle: string;
+  rewardReady: boolean;
+  completedCardsCount: number;
+};
+
+export type LastStamp = {
+  id: string;
+  addedAt: string;
+  addedById: string | null;
+  addedByName: string | null;
+  withinCooldown: boolean;
+  cooldownSecondsRemaining: number;
+};
+
+export type StampCustomerState = {
+  contact: StampContact;
+  card: StampCard;
+  lastStamp: LastStamp | null;
+  welcomeReward: RewardSummary | null;
+  /** ISO time the next stamp is allowed (lastStamp.addedAt + 60 s), null when no cooldown. See lib/stamp-cooldown.ts. */
+  nextStampAvailableAt: string | null;
+};
+
+export type GiveStampRewardResponse = StampCustomerState & {
+  givenReward: { cardId: string; cardNumber: number; rewardTitle: string; givenAt: string; givenByName: string };
+};
+
+export type CreateStaffContactRequest = { name: string; phone: string; addStamp?: boolean };
