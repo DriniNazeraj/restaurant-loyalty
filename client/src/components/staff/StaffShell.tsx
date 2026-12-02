@@ -128,7 +128,7 @@ export function StaffShell({ children }: { children: ReactNode }) {
           </div>
         </aside>
 
-        <main className="px-4 pt-6 pb-24 lg:ml-60 lg:max-w-5xl lg:p-8">
+        <main className="px-4 pt-6 pb-[calc(6rem+env(safe-area-inset-bottom,0px))] lg:ml-60 lg:max-w-5xl lg:p-8">
           {children}
         </main>
         <BottomTabBar />

@@ -29,6 +29,7 @@ import type {
 } from "@/lib/api-types";
 import { getStaffToken, isOwner, useStaffSession } from "@/lib/auth";
 import { formatBirthday, formatDate, formatDateTime } from "@/lib/format";
+import { NO_QR_REWARD_COPY } from "@/lib/redeem-result";
 import { useDebounced } from "@/lib/use-debounced";
 
 const PAGE_SIZE = 50;
@@ -421,7 +422,7 @@ function ContactSheet({
                     ) : null}
                   </>
                 ) : (
-                  <span className="text-ink-muted">None yet. Added at the counter, no QR sign-up.</span>
+                  <span className="text-ink-muted">{NO_QR_REWARD_COPY}</span>
                 )}
               </dd>
             </dl>

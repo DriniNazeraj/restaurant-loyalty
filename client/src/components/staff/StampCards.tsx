@@ -26,19 +26,20 @@ function BigButton({
   children: ReactNode;
   testId: string;
 }) {
+  // Cooldown uses a 2px muted-foreground border (not border-transparent): fill vs card is ~1.1:1 in every theme.
   const look =
     tone === "success"
-      ? "bg-success text-success-foreground"
+      ? "border border-transparent bg-success text-success-foreground"
       : tone === "muted"
-        ? "bg-muted text-muted-foreground border-border"
-        : "btn-primary bg-primary text-primary-foreground hover:bg-primary/90";
+        ? "border-2 border-muted-foreground bg-muted text-muted-foreground"
+        : "btn-primary border border-transparent bg-primary text-primary-foreground hover:bg-primary/90";
   return (
     <button
       type="button"
       data-testid={testId}
       aria-disabled={inert || undefined}
       onClick={inert ? undefined : onClick}
-      className={`flex min-h-16 w-full items-center justify-center gap-2 rounded-xl border border-transparent px-4 py-2 text-center text-xl leading-tight font-semibold transition-colors outline-none focus-visible:ring-4 focus-visible:ring-ring/50 ${look} ${
+      className={`flex min-h-16 w-full items-center justify-center gap-2 rounded-xl px-4 py-2 text-center text-xl leading-tight font-semibold transition-colors outline-none focus-visible:ring-4 focus-visible:ring-ring/50 ${look} ${
         inert ? "cursor-default" : "active:translate-y-px"
       }`}
     >
@@ -137,8 +138,8 @@ export function FoundCard({
           className="mt-4 flex items-center gap-2 rounded-xl bg-ticket px-4 py-3 text-lg font-semibold text-ticket-foreground"
         >
           <GiftIcon className="size-5 shrink-0" aria-hidden />
-          <span>
-            Card full · {card.rewardTitle} on us
+          <span className="min-w-0 text-balance">
+            Card full · {card.rewardTitle} <span className="whitespace-nowrap">on us</span>
           </span>
         </div>
       ) : null}

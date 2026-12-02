@@ -4,7 +4,7 @@ import { STAFF_TABS } from "@/components/staff/staff-nav";
 export function BottomTabBar() {
   return (
     <nav
-      className="fixed inset-x-0 bottom-0 z-30 flex h-16 border-t border-border bg-background lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-30 flex min-h-[calc(4rem+env(safe-area-inset-bottom,0px))] border-t border-border bg-background pb-[env(safe-area-inset-bottom,0px)] lg:hidden"
       aria-label="Staff"
     >
       {STAFF_TABS.map((tab) => {

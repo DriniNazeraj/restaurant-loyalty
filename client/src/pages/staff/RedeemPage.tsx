@@ -115,11 +115,13 @@ export default function RedeemPage() {
     try {
       const data = await api.listContacts(token, { q, limit: 5 });
       const digits = q.replace(/\D/g, "").replace(/^0+/, "");
-      // Counter-created customers have no welcome reward (reward: null): nothing to redeem.
-      const matches = data.contacts.filter(hasReward).filter((c) => c.phoneE164.replace(/\D/g, "").endsWith(digits.slice(-8)));
-      if (matches.length === 0) setResult({ kind: "not_found" });
-      else if (matches.length === 1) setResult(resultFromReward(matches[0].reward, matches[0].name));
-      else setPhoneMatches(matches);
+      const byPhone = data.contacts.filter((c) => c.phoneE164.replace(/\D/g, "").endsWith(digits.slice(-8)));
+      const matches = byPhone.filter(hasReward);
+      // Counter-created customers have no welcome reward (reward: null): show the shared "none yet" copy, not "unknown code".
+      if (matches.length === 1) setResult(resultFromReward(matches[0].reward, matches[0].name));
+      else if (matches.length > 1) setPhoneMatches(matches);
+      else if (byPhone.length > 0) setResult({ kind: "no_welcome", name: byPhone[0].name });
+      else setResult({ kind: "not_found" });
     } catch (error) {
       setResult(errorResult(error, "Couldn't search contacts."));
     } finally {
