@@ -36,13 +36,15 @@ export function createRestaurantRouter(pool: Pool, requireStaffAuth: RequestHand
       if (d.consentText !== undefined) addSet('consent_text', d.consentText);
       if (d.offerActive !== undefined) addSet('offer_active', d.offerActive);
       if (d.rewardExpiryDays !== undefined) addSet('reward_expiry_days', d.rewardExpiryDays);
+      if (d.stampsRequired !== undefined) addSet('stamps_required', d.stampsRequired);
+      if (d.stampRewardTitle !== undefined) addSet('stamp_reward_title', d.stampRewardTitle);
 
       const result = await pool.query<RestaurantRow>(
         `UPDATE restaurants
          SET ${sets.join(', ')}
          WHERE id = $1
          RETURNING id, slug, name, tagline, reward_title, reward_description, brand_color,
-                   consent_text, timezone, reward_expiry_days, offer_active`,
+                   consent_text, timezone, reward_expiry_days, offer_active, stamps_required, stamp_reward_title`,
         params
       );
 

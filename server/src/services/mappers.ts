@@ -20,6 +20,8 @@ export interface RestaurantRow {
   timezone: string;
   reward_expiry_days: number | null;
   offer_active: boolean;
+  stamps_required: number;
+  stamp_reward_title: string;
 }
 
 export function mapPublicRestaurant(row: RestaurantRow): PublicRestaurant {
@@ -41,6 +43,8 @@ export function mapStaffRestaurant(row: RestaurantRow): StaffRestaurant {
   return {
     ...mapPublicRestaurant(row),
     timezone: row.timezone,
+    stampsRequired: row.stamps_required,
+    stampRewardTitle: row.stamp_reward_title,
   };
 }
 

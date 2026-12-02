@@ -7,7 +7,11 @@ import '../config.js';
 import { getWeekRangeInTimezone } from '../utils/birthday.js';
 import { generateRewardCode } from '../utils/rewardCode.js';
 
-export async function runSeed(databaseUrl: string, seedStaffPassword: string): Promise<void> {
+export async function runSeed(
+  databaseUrl: string,
+  seedStaffPassword: string,
+  now: Date = new Date()
+): Promise<void> {
   if (!seedStaffPassword || seedStaffPassword.length < 6) {
     throw new Error('SEED_STAFF_PASSWORD must be set in .env (see .env.example).');
   }
@@ -23,7 +27,7 @@ export async function runSeed(databaseUrl: string, seedStaffPassword: string): P
     const pizzeriaConsentText =
       'Send me offers from [PH] Demo Pizzeria by message or email. I can stop anytime.';
 
-    // Omit reward_expiry_days on insert so DB DEFAULT 30 [PH] applies
+    // Omit reward_expiry_days, stamps_required, stamp_reward_title so DB defaults (30 [PH], 5 [PH], 'Free dessert [PH]') apply
     const bistroRes = await client.query<{ id: string }>(
       `INSERT INTO restaurants (
          slug, name, tagline, reward_title, reward_description, brand_color,
@@ -99,11 +103,11 @@ export async function runSeed(databaseUrl: string, seedStaffPassword: string): P
       staffIds.set(s.email, res.rows[0]!.id);
     }
 
-    const now = new Date();
     const week = getWeekRangeInTimezone(now, 'Europe/Tirane');
     const bdayThisWeek = week.days[2]!;
     const bistroWaiterId = staffIds.get('staff@demo-bistro.local')!;
     const bistroOwnerId = staffIds.get('owner@demo-bistro.local')!;
+    const pizzeriaWaiterId = staffIds.get('staff@demo-pizzeria.local')!;
 
     async function ensureContactWithReward(opts: {
       restaurantId: string;
@@ -119,6 +123,7 @@ export async function runSeed(databaseUrl: string, seedStaffPassword: string): P
       expiresAt: Date | null;
       redeemedAt: Date | null;
       redeemedBy: string | null;
+      initialStamps?: { count: number; addedBy: string; addedByName: string };
     }) {
       const existing = await client.query<{ id: string }>(
         `SELECT id FROM contacts WHERE restaurant_id = $1 AND phone_e164 = $2`,
@@ -130,8 +135,8 @@ export async function runSeed(databaseUrl: string, seedStaffPassword: string): P
         `INSERT INTO contacts (
            restaurant_id, name, phone_e164, email,
            birth_month, birth_day, birth_year,
-           marketing_consent, consented_at, consent_text
-         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+           marketing_consent, consented_at, consent_text, created_at, updated_at
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11)
          RETURNING id`,
         [
           opts.restaurantId,
@@ -144,6 +149,7 @@ export async function runSeed(databaseUrl: string, seedStaffPassword: string): P
           opts.marketingConsent,
           opts.marketingConsent ? now : null,
           opts.marketingConsent ? opts.consentText : null,
+          now,
         ]
       );
       const contactId = cRes.rows[0]!.id;
@@ -153,8 +159,8 @@ export async function runSeed(databaseUrl: string, seedStaffPassword: string): P
         .digest('hex');
 
       const rRes = await client.query<{ id: string }>(
-        `INSERT INTO rewards (restaurant_id, contact_id, code, title, expires_at, redeemed_at, redeemed_by, device_token_hash)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        `INSERT INTO rewards (restaurant_id, contact_id, code, title, expires_at, redeemed_at, redeemed_by, device_token_hash, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
          RETURNING id`,
         [
           opts.restaurantId,
@@ -165,21 +171,59 @@ export async function runSeed(databaseUrl: string, seedStaffPassword: string): P
           opts.redeemedAt,
           opts.redeemedBy,
           tokenHash,
+          now,
         ]
       );
 
       if (opts.redeemedAt && opts.redeemedBy) {
         await client.query(
-          `INSERT INTO reward_audit_logs (restaurant_id, reward_id, action, actor_staff_id, actor_name)
-           VALUES ($1, $2, 'redeem', $3, 'Besa Waiter')`,
-          [opts.restaurantId, rRes.rows[0]!.id, opts.redeemedBy]
+          `INSERT INTO reward_audit_logs (restaurant_id, reward_id, action, actor_staff_id, actor_name, created_at)
+           VALUES ($1, $2, 'redeem', $3, 'Besa Waiter', $4)`,
+          [opts.restaurantId, rRes.rows[0]!.id, opts.redeemedBy, opts.redeemedAt]
         );
+      }
+
+      if (opts.initialStamps && opts.initialStamps.count > 0) {
+        const cardRes = await client.query<{ id: string }>(
+          `INSERT INTO stamp_cards (
+             restaurant_id, contact_id, card_number, stamps_required_snapshot, reward_title, created_at
+           ) VALUES ($1, $2, 1, 5, 'Free dessert [PH]', $3)
+           RETURNING id`,
+          [opts.restaurantId, contactId, now]
+        );
+        const cardId = cardRes.rows[0]!.id;
+
+        for (let i = 0; i < opts.initialStamps.count; i++) {
+          // Space seeded stamps in the past (>= 20 min ago) so tests/demos start outside the 10-min guard
+          const stampTime = new Date(now.getTime() - (opts.initialStamps.count - i + 1) * 20 * 60_000);
+          const sRes = await client.query<{ id: string }>(
+            `INSERT INTO stamps (restaurant_id, contact_id, card_id, added_by, created_at)
+             VALUES ($1, $2, $3, $4, $5)
+             RETURNING id`,
+            [opts.restaurantId, contactId, cardId, opts.initialStamps.addedBy, stampTime]
+          );
+          await client.query(
+            `INSERT INTO stamp_audit_logs (
+               restaurant_id, contact_id, card_id, stamp_id, action, actor_staff_id, actor_name, created_at
+             ) VALUES ($1, $2, $3, $4, 'add_stamp', $5, $6, $7)`,
+            [
+              opts.restaurantId,
+              contactId,
+              cardId,
+              sRes.rows[0]!.id,
+              opts.initialStamps.addedBy,
+              opts.initialStamps.addedByName,
+              stampTime,
+            ]
+          );
+        }
       }
     }
 
     const thirtyDaysLater = new Date(now.getTime() + 30 * 86_400_000);
     const twoDaysAgo = new Date(now.getTime() - 2 * 86_400_000);
 
+    // Some stamps (3 of 5)
     await ensureContactWithReward({
       restaurantId: bistroId,
       name: 'Elena Kola',
@@ -194,8 +238,10 @@ export async function runSeed(databaseUrl: string, seedStaffPassword: string): P
       expiresAt: thirtyDaysLater,
       redeemedAt: null,
       redeemedBy: null,
+      initialStamps: { count: 3, addedBy: bistroWaiterId, addedByName: 'Besa Waiter' },
     });
 
+    // Full card (5 of 5)
     await ensureContactWithReward({
       restaurantId: bistroId,
       name: 'Marko Dervishi',
@@ -210,8 +256,10 @@ export async function runSeed(databaseUrl: string, seedStaffPassword: string): P
       expiresAt: thirtyDaysLater,
       redeemedAt: null,
       redeemedBy: null,
+      initialStamps: { count: 5, addedBy: bistroWaiterId, addedByName: 'Besa Waiter' },
     });
 
+    // 0 stamps (redeemed welcome reward)
     await ensureContactWithReward({
       restaurantId: bistroId,
       name: 'Era Berisha',
@@ -228,6 +276,7 @@ export async function runSeed(databaseUrl: string, seedStaffPassword: string): P
       redeemedBy: bistroWaiterId,
     });
 
+    // 0 stamps (non-consented)
     await ensureContactWithReward({
       restaurantId: bistroId,
       name: 'Noel Shehu',
@@ -244,6 +293,7 @@ export async function runSeed(databaseUrl: string, seedStaffPassword: string): P
       redeemedBy: null,
     });
 
+    // 0 stamps (expired welcome reward)
     await ensureContactWithReward({
       restaurantId: bistroId,
       name: 'Genti Leka',
@@ -260,6 +310,7 @@ export async function runSeed(databaseUrl: string, seedStaffPassword: string): P
       redeemedBy: null,
     });
 
+    // Demo Pizzeria: 2 of 5 stamps
     await ensureContactWithReward({
       restaurantId: pizzeriaId,
       name: 'Suela Meta',
@@ -274,6 +325,7 @@ export async function runSeed(databaseUrl: string, seedStaffPassword: string): P
       expiresAt: thirtyDaysLater,
       redeemedAt: null,
       redeemedBy: null,
+      initialStamps: { count: 2, addedBy: pizzeriaWaiterId, addedByName: 'Lira Waiter' },
     });
 
     const existingCampaign = await client.query<{ id: string }>(
@@ -282,13 +334,14 @@ export async function runSeed(databaseUrl: string, seedStaffPassword: string): P
     );
     if (existingCampaign.rows.length === 0) {
       await client.query(
-        `INSERT INTO campaigns (restaurant_id, title, message, audience_type, status, created_by)
-         VALUES ($1, $2, $3, 'all_consented', 'draft', $4)`,
+        `INSERT INTO campaigns (restaurant_id, title, message, audience_type, status, created_by, created_at, updated_at)
+         VALUES ($1, $2, $3, 'all_consented', 'draft', $4, $5, $5)`,
         [
           bistroId,
           'Monday 4pm Buy One Get One',
           'Hi {first name}! Stop by [PH] Demo Bistro this Monday at 4pm for buy-one-get-one starters.',
           bistroOwnerId,
+          now,
         ]
       );
     }

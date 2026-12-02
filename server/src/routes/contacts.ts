@@ -1,12 +1,16 @@
 import { Router, type RequestHandler } from 'express';
 import type { Pool } from 'pg';
+import { z } from 'zod';
 import {
   ContactsFilterQuerySchema,
+  CreateStaffContactRequestSchema,
   ListContactsQuerySchema,
+  LookupByPhoneQuerySchema,
   type ContactsFilterQuery,
   type ListContactsResponse,
 } from '../schemas.js';
 import { requireOwnerRole } from '../middleware/auth.js';
+import type { RateLimiters } from '../middleware/rateLimit.js';
 import { AppError, formatZodDetails } from '../utils/errors.js';
 import { buildCsv } from '../utils/csv.js';
 import { normalizePhoneE164 } from '../utils/phone.js';
@@ -17,6 +21,14 @@ import {
   toIso,
   toIsoOrNull,
 } from '../services/mappers.js';
+import {
+  addStampToContact,
+  createStaffContact,
+  findStampCustomerByPhone,
+  getContactStampHistory,
+  giveCardReward,
+  undoLastStamp,
+} from '../services/stamps.js';
 
 interface ContactJoinedRow {
   id: string;
@@ -30,13 +42,23 @@ interface ContactJoinedRow {
   consented_at: Date | null;
   consent_text: string | null;
   created_at: Date;
-  r_id: string;
-  r_code: string;
-  r_title: string;
+  r_id: string | null;
+  r_code: string | null;
+  r_title: string | null;
   r_expires_at: Date | null;
   r_redeemed_at: Date | null;
-  r_created_at: Date;
+  r_created_at: Date | null;
   redeemed_by_name: string | null;
+}
+
+const UuidSchema = z.string().uuid();
+
+function parseContactUuid(raw: unknown): string {
+  const parsed = UuidSchema.safeParse(raw);
+  if (!parsed.success) {
+    throw new AppError(404, 'NOT_FOUND', 'Customer not found');
+  }
+  return parsed.data;
 }
 
 function buildPhoneSearchPatterns(q: string): { exactE164: string | null; likePatterns: string[] } {
@@ -99,13 +121,13 @@ function buildFilterWhere(
   if (filters.reward === 'active') {
     params.push(now);
     const idx = params.length;
-    conditions.push(`r.redeemed_at IS NULL AND (r.expires_at IS NULL OR r.expires_at > $${idx})`);
+    conditions.push(`r.id IS NOT NULL AND r.redeemed_at IS NULL AND (r.expires_at IS NULL OR r.expires_at > $${idx})`);
   } else if (filters.reward === 'redeemed') {
-    conditions.push('r.redeemed_at IS NOT NULL');
+    conditions.push('r.id IS NOT NULL AND r.redeemed_at IS NOT NULL');
   } else if (filters.reward === 'expired') {
     params.push(now);
     const idx = params.length;
-    conditions.push(`r.redeemed_at IS NULL AND r.expires_at IS NOT NULL AND r.expires_at <= $${idx}`);
+    conditions.push(`r.id IS NOT NULL AND r.redeemed_at IS NULL AND r.expires_at IS NOT NULL AND r.expires_at <= $${idx}`);
   }
 
   const orderBySql =
@@ -123,10 +145,68 @@ function buildFilterWhere(
 export function createContactsRouter(
   pool: Pool,
   requireStaffAuth: RequestHandler,
+  limiters: RateLimiters,
   clock: () => Date
 ): Router {
   const router = Router();
   router.use(requireStaffAuth);
+
+  // Exact normalized phone lookup for counter stamp screen (staff + owner, rate-limited)
+  router.get('/by-phone', limiters.contactPhoneLookup, async (req, res, next) => {
+    try {
+      const parsed = LookupByPhoneQuerySchema.safeParse(req.query);
+      if (!parsed.success) {
+        throw new AppError(400, 'VALIDATION_ERROR', 'Invalid phone query', formatZodDetails(parsed.error));
+      }
+
+      const phoneE164 = normalizePhoneE164(parsed.data.phone);
+      if (!phoneE164) {
+        throw new AppError(400, 'VALIDATION_ERROR', 'That doesn\'t look like a phone number', {
+          fields: { phone: 'Enter a valid phone number (e.g. 0691234567 or +355691234567)' },
+        });
+      }
+
+      const result = await findStampCustomerByPhone(pool, req.auth!.restaurantId, phoneE164, clock());
+      if (!result) {
+        throw new AppError(404, 'NOT_FOUND', `No customer with ${phoneE164}`);
+      }
+
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Staff-created customer at counter (name + phone, marketingConsent = false, optional addStamp)
+  router.post('/', limiters.stampMutate, async (req, res, next) => {
+    try {
+      const parsed = CreateStaffContactRequestSchema.safeParse(req.body);
+      if (!parsed.success) {
+        throw new AppError(400, 'VALIDATION_ERROR', 'Invalid customer data', formatZodDetails(parsed.error));
+      }
+
+      const phoneE164 = normalizePhoneE164(parsed.data.phone);
+      if (!phoneE164) {
+        throw new AppError(400, 'VALIDATION_ERROR', 'Invalid phone number', {
+          fields: { phone: 'Enter a valid phone number (e.g. 0691234567 or +355691234567)' },
+        });
+      }
+
+      const state = await createStaffContact(pool, {
+        restaurantId: req.auth!.restaurantId,
+        name: parsed.data.name,
+        phoneE164,
+        addStamp: parsed.data.addStamp,
+        staffId: req.auth!.sub,
+        staffName: req.auth!.name,
+        now: clock(),
+      });
+
+      res.status(201).json(state);
+    } catch (err) {
+      next(err);
+    }
+  });
 
   router.get('/', async (req, res, next) => {
     try {
@@ -142,7 +222,7 @@ export function createContactsRouter(
       const countRes = await pool.query<{ total: string }>(
         `SELECT COUNT(*)::text AS total
          FROM contacts c
-         JOIN rewards r ON r.contact_id = c.id
+         LEFT JOIN rewards r ON r.contact_id = c.id
          WHERE ${whereSql}`,
         params
       );
@@ -161,7 +241,7 @@ export function createContactsRouter(
                 r.expires_at AS r_expires_at, r.redeemed_at AS r_redeemed_at, r.created_at AS r_created_at,
                 s.name AS redeemed_by_name
          FROM contacts c
-         JOIN rewards r ON r.contact_id = c.id
+         LEFT JOIN rewards r ON r.contact_id = c.id
          LEFT JOIN staff_users s ON s.id = r.redeemed_by
          WHERE ${whereSql}
          ${orderBySql}
@@ -174,20 +254,22 @@ export function createContactsRouter(
           ...mapContactPublic(row),
           consentText: row.consent_text,
           createdAt: toIso(row.created_at),
-          reward: {
-            ...mapRewardSummary(
-              {
-                id: row.r_id,
-                code: row.r_code,
-                title: row.r_title,
-                expires_at: row.r_expires_at,
-                redeemed_at: row.r_redeemed_at,
-                created_at: row.r_created_at,
-              },
-              now
-            ),
-            redeemedBy: row.redeemed_by_name ?? null,
-          },
+          reward: row.r_id
+            ? {
+                ...mapRewardSummary(
+                  {
+                    id: row.r_id,
+                    code: row.r_code!,
+                    title: row.r_title!,
+                    expires_at: row.r_expires_at,
+                    redeemed_at: row.r_redeemed_at,
+                    created_at: row.r_created_at!,
+                  },
+                  now
+                ),
+                redeemedBy: row.redeemed_by_name ?? null,
+              }
+            : null,
         })),
         pagination: { page, limit, total, totalPages },
       };
@@ -215,7 +297,7 @@ export function createContactsRouter(
                 r.expires_at AS r_expires_at, r.redeemed_at AS r_redeemed_at, r.created_at AS r_created_at,
                 NULL::text AS redeemed_by_name
          FROM contacts c
-         JOIN rewards r ON r.contact_id = c.id
+         LEFT JOIN rewards r ON r.contact_id = c.id
          WHERE ${whereSql}
          ${orderBySql}`,
         params
@@ -247,8 +329,8 @@ export function createContactsRouter(
           birthday,
           row.marketing_consent ? 'true' : 'false',
           toIsoOrNull(row.consented_at) ?? '',
-          row.r_code,
-          computeRewardStatus(row.r_redeemed_at, row.r_expires_at, now),
+          row.r_code ?? '',
+          row.r_id ? computeRewardStatus(row.r_redeemed_at, row.r_expires_at, now) : '',
           toIsoOrNull(row.r_redeemed_at) ?? '',
           toIsoOrNull(row.r_expires_at) ?? '',
           toIso(row.created_at),
@@ -259,6 +341,75 @@ export function createContactsRouter(
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
       res.setHeader('Content-Disposition', 'attachment; filename="contacts.csv"');
       res.send(csv);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Contact stamp audit log (staff + owner)
+  router.get('/:id/stamps', async (req, res, next) => {
+    try {
+      const contactId = parseContactUuid(req.params.id);
+      const history = await getContactStampHistory(pool, req.auth!.restaurantId, contactId);
+      if (!history) {
+        throw new AppError(404, 'NOT_FOUND', 'Customer not found');
+      }
+      res.json(history);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Add stamp to customer's active card (staff + owner)
+  router.post('/:id/stamps', limiters.stampMutate, async (req, res, next) => {
+    try {
+      const contactId = parseContactUuid(req.params.id);
+      const state = await addStampToContact(pool, {
+        restaurantId: req.auth!.restaurantId,
+        contactId,
+        staffId: req.auth!.sub,
+        staffName: req.auth!.name,
+        now: clock(),
+      });
+
+      res.status(201).json(state);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Undo last stamp: staff own+60s only, owner anytime
+  router.post('/:id/stamps/undo', limiters.stampMutate, async (req, res, next) => {
+    try {
+      const contactId = parseContactUuid(req.params.id);
+      const state = await undoLastStamp(pool, {
+        restaurantId: req.auth!.restaurantId,
+        contactId,
+        actorStaffId: req.auth!.sub,
+        actorName: req.auth!.name,
+        actorRole: req.auth!.role,
+        now: clock(),
+      });
+
+      res.json(state);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Give full-card reward & start new card (staff + owner)
+  router.post('/:id/stamps/give-reward', limiters.stampMutate, async (req, res, next) => {
+    try {
+      const contactId = parseContactUuid(req.params.id);
+      const result = await giveCardReward(pool, {
+        restaurantId: req.auth!.restaurantId,
+        contactId,
+        staffId: req.auth!.sub,
+        staffName: req.auth!.name,
+        now: clock(),
+      });
+
+      res.json(result);
     } catch (err) {
       next(err);
     }

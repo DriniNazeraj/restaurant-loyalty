@@ -67,7 +67,7 @@ export function createApp(options: CreateAppOptions) {
 
   app.use('/api/public', createPublicRouter(pool, limiters, clock));
   app.use('/api/auth', createAuthRouter(pool, jwtSecret, requireStaffAuth, limiters));
-  app.use('/api/contacts', createContactsRouter(pool, requireStaffAuth, clock));
+  app.use('/api/contacts', createContactsRouter(pool, requireStaffAuth, limiters, clock));
   app.use('/api/rewards', createRewardsRouter(pool, requireStaffAuth, limiters, clock));
   app.use('/api/qr', createQrRouter(pool, requireStaffAuth, publicAppOrigin));
   app.use('/api/restaurant', createRestaurantRouter(pool, requireStaffAuth));
