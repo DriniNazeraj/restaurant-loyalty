@@ -21,6 +21,8 @@ type Form = {
   brandColor: string;
   offerActive: boolean;
   expiryDays: string; // "" = never expires
+  stampsRequired: string;
+  stampRewardTitle: string;
 };
 
 function toForm(r: StaffRestaurant): Form {
@@ -33,6 +35,8 @@ function toForm(r: StaffRestaurant): Form {
     brandColor: r.brandColor,
     offerActive: r.offerActive,
     expiryDays: r.rewardExpiryDays == null ? "" : String(r.rewardExpiryDays),
+    stampsRequired: String(r.stampsRequired ?? 5), // [PH] default
+    stampRewardTitle: r.stampRewardTitle ?? "Free dessert [PH]",
   };
 }
 
@@ -61,6 +65,16 @@ export default function SettingsPage() {
       setErrors({ rewardExpiryDays: "Use a whole number of days (1–3650), or leave empty for no expiry" });
       return;
     }
+    const stamps = Number(form.stampsRequired);
+    if (form.stampsRequired.trim() === "" || !Number.isInteger(stamps) || stamps < 3 || stamps > 20) {
+      setErrors({ stampsRequired: "Use a whole number from 3 to 20" });
+      return;
+    }
+    const stampReward = form.stampRewardTitle.trim();
+    if (stampReward.length < 1 || stampReward.length > 60) {
+      setErrors({ stampRewardTitle: "Use 1 to 60 characters" });
+      return;
+    }
     setSaving(true);
     setErrors({});
     try {
@@ -73,6 +87,8 @@ export default function SettingsPage() {
         brandColor: form.brandColor,
         offerActive: form.offerActive,
         rewardExpiryDays: expiry,
+        stampsRequired: stamps,
+        stampRewardTitle: stampReward,
       });
       updateSessionRestaurant(restaurant);
       applyRestaurantTheme(restaurant.brandColor);
@@ -162,6 +178,32 @@ export default function SettingsPage() {
             <p className="text-xs text-ink-muted">When off, the landing page shows "This offer has ended".</p>
           </div>
           <Switch id="s-offer" checked={form.offerActive} onCheckedChange={(v) => set("offerActive", v)} />
+        </div>
+        <div className="flex flex-col gap-5 border-t border-border pt-5">
+          <div>
+            <h2 className="font-heading text-lg font-bold text-ink">Stamp card</h2>
+            <p className="text-xs text-ink-muted">
+              Staff add a stamp at the counter by phone number. Changing the number applies to the next stamp and never removes stamps already given.
+            </p>
+          </div>
+          <Field id="s-stamps" label="Stamps per card" error={errors.stampsRequired} help="3 to 20. Default 5 [PH].">
+            <Input
+              id="s-stamps"
+              inputMode="numeric"
+              value={form.stampsRequired}
+              onChange={(e) => set("stampsRequired", e.target.value.replace(/\D/g, "").slice(0, 2))}
+              className="h-11 w-32 rounded-xl text-base"
+            />
+          </Field>
+          <Field id="s-stamp-reward" label="Full-card reward" error={errors.stampRewardTitle} help='Default "Free dessert [PH]".'>
+            <Input
+              id="s-stamp-reward"
+              value={form.stampRewardTitle}
+              maxLength={60}
+              onChange={(e) => set("stampRewardTitle", e.target.value)}
+              className="h-11 rounded-xl text-base"
+            />
+          </Field>
         </div>
         <Button type="submit" className="h-11 self-start rounded-xl px-6" disabled={saving}>
           {saving ? <Loader2Icon className="size-4 animate-spin" /> : null}

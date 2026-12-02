@@ -94,7 +94,7 @@ This drops and recreates the tables, then re-seeds. It's handy before a QA run.
 Routes (DESIGN.md §1):
 
 - Guest: `/r/:slug` (landing + form, or the "Already claimed" card) · `/r/:slug/reward/:token` (reward ticket, live status every 5 s while the tab is visible)
-- Staff: `/admin/login` · `/admin/redeem` (default after login) · `/admin/contacts` · `/admin/qr` · `/admin/campaigns` · `/admin/campaigns/new` · `/admin/campaigns/:id` · `/admin/settings` (owner only)
+- Staff: `/admin/login` · `/admin/stamps` (default after login: phone lookup + stamp card) · `/admin/redeem` · `/admin/contacts` · `/admin/qr` · `/admin/campaigns` · `/admin/campaigns/new` · `/admin/campaigns/:id` · `/admin/settings` (owner only)
 
 Notes:
 

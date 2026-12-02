@@ -35,24 +35,15 @@ export type ApiErrorCode =
   | "ALREADY_REDEEMED"
   | "REWARD_EXPIRED"
   | "OFFER_ENDED"
+  | "CONTACT_EXISTS"
+  | "RECENT_STAMP"
+  | "CARD_FULL"
+  | "CARD_NOT_FULL"
+  | "NO_STAMP_TO_UNDO"
   | "RATE_LIMITED"
   | "INTERNAL_ERROR"
   | "NETWORK_ERROR"
   | "UNKNOWN";
-
-const KNOWN_CODES = new Set<string>([
-  "VALIDATION_ERROR",
-  "INVALID_JSON",
-  "PAYLOAD_TOO_LARGE",
-  "UNAUTHORIZED",
-  "FORBIDDEN",
-  "NOT_FOUND",
-  "ALREADY_REDEEMED",
-  "REWARD_EXPIRED",
-  "OFFER_ENDED",
-  "RATE_LIMITED",
-  "INTERNAL_ERROR",
-]);
 
 /** Error shape: `{ error: { code, message, details? } }`; validation puts `details.fields`. */
 export class ApiError extends Error {
@@ -89,8 +80,8 @@ function statusToCode(status: number): ApiErrorCode {
 
 function toApiError(payload: unknown, status: number): ApiError {
   const err = (payload as { error?: { code?: unknown; message?: unknown; details?: unknown } } | null)?.error;
-  const code =
-    typeof err?.code === "string" && KNOWN_CODES.has(err.code) ? (err.code as ApiErrorCode) : statusToCode(status);
+  // The server's error codes are a fixed, documented set (docs/api.md): trust them, fall back to the HTTP status.
+  const code = typeof err?.code === "string" && err.code ? (err.code as ApiErrorCode) : statusToCode(status);
   const message = typeof err?.message === "string" ? err.message : "Something went wrong.";
   return new ApiError(code, message, status, err?.details);
 }
@@ -109,7 +100,7 @@ type RequestOptions = {
   accept?: "json" | "text";
 };
 
-async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { method = "GET", body, token, signal, accept = "json" } = options;
   const headers = new Headers({ Accept: accept === "json" ? "application/json" : "text/csv" });
   if (body !== undefined) headers.set("Content-Type", "application/json");
@@ -139,7 +130,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   return (await response.json()) as T;
 }
 
-function query(params: Record<string, string | number | undefined>): string {
+export function query(params: Record<string, string | number | undefined>): string {
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
     if (value !== undefined && value !== "" && value !== "all") search.set(key, String(value));
@@ -148,7 +139,7 @@ function query(params: Record<string, string | number | undefined>): string {
   return s ? `?${s}` : "";
 }
 
-const enc = encodeURIComponent;
+export const enc = encodeURIComponent;
 
 export const api = {
   health: () => request<{ ok: true }>("/api/health"),

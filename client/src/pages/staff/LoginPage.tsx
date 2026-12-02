@@ -144,5 +144,5 @@ export default function LoginPage() {
 /** Only return to an /admin page (never an external or login URL). */
 function safeFrom(from: string | undefined): string {
   if (from && from.startsWith("/admin/") && !from.startsWith("/admin/login")) return from;
-  return "/admin/redeem";
+  return "/admin/stamps";
 }
