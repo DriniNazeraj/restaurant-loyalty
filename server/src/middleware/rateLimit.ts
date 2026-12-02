@@ -1,12 +1,18 @@
 import rateLimit from 'express-rate-limit';
-import type { RequestHandler } from 'express';
+import type { Request, RequestHandler } from 'express';
 
-function makeLimiter(windowMs: number, max: number, message: string): RequestHandler {
+function makeLimiter(
+  windowMs: number,
+  max: number,
+  message: string,
+  keyGenerator?: (req: Request) => string
+): RequestHandler {
   return rateLimit({
     windowMs,
     max,
     standardHeaders: true,
     legacyHeaders: false,
+    keyGenerator,
     handler: (_req, res) => {
       res.status(429).json({
         error: {
@@ -24,6 +30,8 @@ export interface RateLimiters {
   login: RequestHandler;
   rewardLookup: RequestHandler;
   rewardRedeem: RequestHandler;
+  contactPhoneLookup: RequestHandler;
+  stampMutate: RequestHandler;
 }
 
 export function createRateLimiters(disabled = false): RateLimiters {
@@ -35,8 +43,12 @@ export function createRateLimiters(disabled = false): RateLimiters {
       login: pass,
       rewardLookup: pass,
       rewardRedeem: pass,
+      contactPhoneLookup: pass,
+      stampMutate: pass,
     };
   }
+
+  const perIpAndStaff = (req: Request) => `${req.ip ?? 'unknown'}:${req.auth?.sub ?? 'anon'}`;
 
   return {
     publicSignup: makeLimiter(60_000, 15, 'Too many tries, wait a minute and try again.'),
@@ -44,5 +56,17 @@ export function createRateLimiters(disabled = false): RateLimiters {
     login: makeLimiter(15 * 60_000, 20, 'Too many login attempts. Try again in a few minutes.'),
     rewardLookup: makeLimiter(60_000, 120, 'Too many code lookups, wait a moment.'),
     rewardRedeem: makeLimiter(60_000, 60, 'Too many redeem attempts, wait a moment.'),
+    contactPhoneLookup: makeLimiter(
+      60_000,
+      30,
+      'Too many searches, wait a minute.',
+      perIpAndStaff
+    ),
+    stampMutate: makeLimiter(
+      60_000,
+      60,
+      'Too many stamp actions, wait a moment.',
+      perIpAndStaff
+    ),
   };
 }

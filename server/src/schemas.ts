@@ -6,6 +6,8 @@ import { z } from 'zod';
 
 export const REWARD_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 32 chars, no 0/O/1/I
 export const REWARD_CODE_LENGTH = 6;
+export const DEFAULT_STAMPS_REQUIRED = 5; // [PH]
+export const DEFAULT_STAMP_REWARD_TITLE = 'Free dessert [PH]';
 
 export const StaffRoleSchema = z.enum(['owner', 'staff']);
 export type StaffRole = z.infer<typeof StaffRoleSchema>;
@@ -27,6 +29,14 @@ export type ContactRewardFilter = z.infer<typeof ContactRewardFilterSchema>;
 
 export const ContactSortSchema = z.enum(['newest', 'name']);
 export type ContactSort = z.infer<typeof ContactSortSchema>;
+
+export const StampAuditActionSchema = z.enum([
+  'add_stamp',
+  'undo_stamp',
+  'give_reward',
+  'create_customer',
+]);
+export type StampAuditAction = z.infer<typeof StampAuditActionSchema>;
 
 // ============================================================================
 // Fixed Error Envelope
@@ -61,6 +71,8 @@ export type PublicRestaurant = z.infer<typeof PublicRestaurantSchema>;
 
 export const StaffRestaurantSchema = PublicRestaurantSchema.extend({
   timezone: z.string(),
+  stampsRequired: z.number().int().min(3).max(20),
+  stampRewardTitle: z.string(),
 });
 export type StaffRestaurant = z.infer<typeof StaffRestaurantSchema>;
 
@@ -105,9 +117,7 @@ export type ContactPublic = z.infer<typeof ContactPublicSchema>;
 export const ContactWithRewardSchema = ContactPublicSchema.extend({
   consentText: z.string().nullable(),
   createdAt: z.string().datetime(),
-  reward: RewardSummarySchema.extend({
-    redeemedBy: z.string().nullable(),
-  }),
+  reward: StaffRewardDetailSchema.nullable(),
 });
 export type ContactWithReward = z.infer<typeof ContactWithRewardSchema>;
 
@@ -129,6 +139,88 @@ export const WeekRangeSchema = z.object({
   end: z.string(),   // YYYY-MM-DD
 });
 export type WeekRange = z.infer<typeof WeekRangeSchema>;
+
+// ============================================================================
+// Stamp Card DTOs (DESIGN.md §11)
+// ============================================================================
+
+export const StampContactSummarySchema = z.object({
+  id: z.string().uuid(),
+  name: z.string(),
+  phoneE164: z.string(),
+});
+export type StampContactSummary = z.infer<typeof StampContactSummarySchema>;
+
+export const StampCardStateSchema = z.object({
+  id: z.string().uuid().nullable(),
+  cardNumber: z.number().int().min(1),
+  stampCount: z.number().int().min(0),
+  stampsRequired: z.number().int().min(3).max(20),
+  stampsNeeded: z.number().int().min(3).max(20),
+  rewardTitle: z.string(),
+  rewardReady: z.boolean(),
+  completedCardsCount: z.number().int().min(0),
+});
+export type StampCardState = z.infer<typeof StampCardStateSchema>;
+
+export const LastStampInfoSchema = z.object({
+  id: z.string().uuid(),
+  addedAt: z.string().datetime(),
+  addedById: z.string().uuid().nullable(),
+  addedByName: z.string().nullable(),
+  withinCooldown: z.boolean(),
+  cooldownSecondsRemaining: z.number().int().min(0),
+});
+export type LastStampInfo = z.infer<typeof LastStampInfoSchema>;
+
+export const StampCustomerStateResponseSchema = z.object({
+  contact: StampContactSummarySchema,
+  card: StampCardStateSchema,
+  lastStamp: LastStampInfoSchema.nullable(),
+  nextStampAvailableAt: z.string().datetime().nullable(),
+  welcomeReward: RewardSummarySchema.nullable(),
+});
+export type StampCustomerStateResponse = z.infer<typeof StampCustomerStateResponseSchema>;
+
+export const LookupByPhoneQuerySchema = z.object({
+  phone: z.string().trim().min(5, 'Phone number is required').max(32, 'Phone number is too long'),
+});
+export type LookupByPhoneQuery = z.infer<typeof LookupByPhoneQuerySchema>;
+
+export const CreateStaffContactRequestSchema = z.object({
+  name: z.string().trim().min(1, 'Name is required').max(60, 'Name must be at most 60 characters'),
+  phone: z.string().trim().min(5, 'Phone number is required').max(32, 'Phone number is too long'),
+  addStamp: z.boolean().optional().default(false),
+});
+export type CreateStaffContactRequest = z.input<typeof CreateStaffContactRequestSchema>;
+
+export const GiveStampRewardResponseSchema = StampCustomerStateResponseSchema.extend({
+  givenReward: z.object({
+    cardId: z.string().uuid(),
+    cardNumber: z.number().int().min(1),
+    rewardTitle: z.string(),
+    givenAt: z.string().datetime(),
+    givenByName: z.string(),
+  }),
+});
+export type GiveStampRewardResponse = z.infer<typeof GiveStampRewardResponseSchema>;
+
+export const StampHistoryEntrySchema = z.object({
+  id: z.string().uuid(),
+  action: StampAuditActionSchema,
+  actorName: z.string(),
+  cardId: z.string().uuid().nullable(),
+  stampId: z.string().uuid().nullable(),
+  details: z.record(z.unknown()).nullable(),
+  createdAt: z.string().datetime(),
+});
+export type StampHistoryEntry = z.infer<typeof StampHistoryEntrySchema>;
+
+export const StampHistoryResponseSchema = z.object({
+  contact: StampContactSummarySchema,
+  entries: z.array(StampHistoryEntrySchema),
+});
+export type StampHistoryResponse = z.infer<typeof StampHistoryResponseSchema>;
 
 // ============================================================================
 // Health
@@ -174,7 +266,6 @@ export type PublicSignupRequest = z.input<typeof PublicSignupRequestSchema>;
 export const PublicSignupUnmaskedResponseSchema = z.object({
   isExisting: z.boolean(),
   alreadyClaimed: z.literal(false),
-  // First name only on unmasked responses; repeat claims never overwrite or leak stored PII.
   firstName: z.string(),
   deviceToken: z.string(),
   reward: RewardSummarySchema,
@@ -262,7 +353,7 @@ export type ListContactsResponse = z.infer<typeof ListContactsResponseSchema>;
 export const RewardCodeParamSchema = z.object({
   code: z
     .string()
-    .transform((v) => v.replace(/[\s-]+/g, "").toUpperCase())
+    .transform((v) => v.replace(/[\s-]+/g, '').toUpperCase())
     .pipe(
       z
         .string()
@@ -318,6 +409,8 @@ export const UpdateRestaurantSettingsRequestSchema = z
     consentText: z.string().trim().min(1).max(300).optional(),
     offerActive: z.boolean().optional(),
     rewardExpiryDays: z.number().int().min(1).max(3650).nullable().optional(),
+    stampsRequired: z.number().int().min(3).max(20).optional(),
+    stampRewardTitle: z.string().trim().min(1).max(60).optional(),
   })
   .refine((data) => Object.keys(data).length > 0, {
     message: 'At least one setting field must be provided',

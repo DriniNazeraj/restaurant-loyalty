@@ -1,6 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { Router } from 'express';
-import type { Pool } from 'pg';
+import type { Pool, PoolClient } from 'pg';
 import {
   PublicSignupRequestSchema,
   type PublicClaimStatusResponse,
@@ -75,6 +75,43 @@ async function handleExistingClaim(opts: {
   };
 }
 
+async function insertUniqueReward(
+  client: PoolClient,
+  opts: {
+    restaurantId: string;
+    contactId: string;
+    rewardTitle: string;
+    expiresAt: Date | null;
+    deviceTokenHash: string;
+  }
+): Promise<RewardRow> {
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const code = generateRewardCode();
+    try {
+      const rewardInsert = await client.query<RewardRow>(
+        `INSERT INTO rewards (restaurant_id, contact_id, code, title, expires_at, device_token_hash)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         RETURNING id, code, title, expires_at, redeemed_at, created_at`,
+        [
+          opts.restaurantId,
+          opts.contactId,
+          code,
+          opts.rewardTitle,
+          opts.expiresAt,
+          opts.deviceTokenHash,
+        ]
+      );
+      return rewardInsert.rows[0]!;
+    } catch (err: unknown) {
+      if (isPgUniqueViolation(err)) {
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw new Error('Failed to generate unique reward code after retries');
+}
+
 export function createPublicRouter(pool: Pool, limiters: RateLimiters, clock: () => Date): Router {
   const router = Router();
 
@@ -83,7 +120,8 @@ export function createPublicRouter(pool: Pool, limiters: RateLimiters, clock: ()
       const slug = req.params.slug;
       const result = await pool.query<RestaurantRow>(
         `SELECT id, slug, name, tagline, reward_title, reward_description, brand_color,
-                consent_text, timezone, reward_expiry_days, offer_active
+                consent_text, timezone, reward_expiry_days, offer_active,
+                stamps_required, stamp_reward_title
          FROM restaurants
          WHERE slug = $1`,
         [slug]
@@ -124,7 +162,8 @@ export function createPublicRouter(pool: Pool, limiters: RateLimiters, clock: ()
 
       const restRes = await pool.query<RestaurantRow>(
         `SELECT id, slug, name, tagline, reward_title, reward_description, brand_color,
-                consent_text, timezone, reward_expiry_days, offer_active
+                consent_text, timezone, reward_expiry_days, offer_active,
+                stamps_required, stamp_reward_title
          FROM restaurants
          WHERE slug = $1`,
         [req.params.slug]
@@ -135,10 +174,10 @@ export function createPublicRouter(pool: Pool, limiters: RateLimiters, clock: ()
       }
 
       const existingLookup = await findExistingContactWithReward(pool, restaurant.id, phoneE164, email);
-      if (existingLookup) {
+      if (existingLookup && existingLookup.reward) {
         const body = await handleExistingClaim({
           pool,
-          existing: existingLookup,
+          existing: { contact: existingLookup.contact, reward: existingLookup.reward },
           suppliedToken: suppliedDeviceToken,
           marketingConsent,
           consentText: restaurant.consent_text,
@@ -152,92 +191,117 @@ export function createPublicRouter(pool: Pool, limiters: RateLimiters, clock: ()
         throw new AppError(409, 'OFFER_ENDED', 'This offer has ended.');
       }
 
+      const expiresAt =
+        restaurant.reward_expiry_days !== null
+          ? new Date(now.getTime() + restaurant.reward_expiry_days * 86_400_000)
+          : null;
+      const deviceToken = randomBytes(32).toString('base64url');
+      const deviceTokenHash = hashDeviceToken(deviceToken);
+
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
 
-        let insertedContact: ContactRow;
-        try {
-          const contactInsert = await client.query<ContactRow>(
-            `INSERT INTO contacts (
-              restaurant_id, name, phone_e164, email,
-              birth_month, birth_day, birth_year,
-              marketing_consent, consented_at, consent_text
-            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-            RETURNING id, name, phone_e164, email, birth_month, birth_day, birth_year,
-                      marketing_consent, consented_at, consent_text, created_at`,
+        let targetContact: ContactRow;
+
+        if (existingLookup && !existingLookup.reward) {
+          // Staff-created contact claiming their first QR welcome reward: enrich blank fields only, no duplicate contact
+          let safeEmail = existingLookup.contact.email;
+          if (safeEmail === null && email !== null) {
+            const emailTaken = await client.query<{ id: string }>(
+              `SELECT id FROM contacts WHERE restaurant_id = $1 AND LOWER(email) = $2 AND id <> $3`,
+              [restaurant.id, email, existingLookup.contact.id]
+            );
+            if (emailTaken.rows.length === 0) {
+              safeEmail = email;
+            }
+          }
+
+          const updatedContact = await client.query<ContactRow>(
+            `UPDATE contacts
+             SET email = COALESCE(email, $2),
+                 birth_month = COALESCE(birth_month, $3),
+                 birth_day = COALESCE(birth_day, $4),
+                 birth_year = COALESCE(birth_year, $5),
+                 marketing_consent = CASE WHEN marketing_consent THEN true ELSE $6 END,
+                 consented_at = COALESCE(consented_at, $7),
+                 consent_text = COALESCE(consent_text, $8),
+                 updated_at = $9
+             WHERE id = $1
+             RETURNING id, name, phone_e164, email, birth_month, birth_day, birth_year,
+                       marketing_consent, consented_at, consent_text, created_at`,
             [
-              restaurant.id,
-              parsed.data.name,
-              phoneE164,
-              email,
+              existingLookup.contact.id,
+              safeEmail,
               birthday.birthMonth,
               birthday.birthDay,
               birthday.birthYear,
               marketingConsent,
               marketingConsent ? now : null,
               marketingConsent ? restaurant.consent_text : null,
+              now,
             ]
           );
-          insertedContact = contactInsert.rows[0]!;
-        } catch (err: unknown) {
-          if (isPgUniqueViolation(err)) {
-            await client.query('ROLLBACK');
-            const raceExisting = await findExistingContactWithReward(pool, restaurant.id, phoneE164, email);
-            if (raceExisting) {
-              const body = await handleExistingClaim({
-                pool,
-                existing: raceExisting,
-                suppliedToken: suppliedDeviceToken,
-                marketingConsent,
-                consentText: restaurant.consent_text,
-                now,
-              });
-              res.status(200).json(body);
-              return;
-            }
-          }
-          throw err;
-        }
-
-        const expiresAt =
-          restaurant.reward_expiry_days !== null
-            ? new Date(now.getTime() + restaurant.reward_expiry_days * 86_400_000)
-            : null;
-
-        const deviceToken = randomBytes(32).toString('base64url');
-        const deviceTokenHash = hashDeviceToken(deviceToken);
-
-        let insertedReward: RewardRow | null = null;
-        for (let attempt = 0; attempt < 8; attempt++) {
-          const code = generateRewardCode();
+          targetContact = updatedContact.rows[0]!;
+        } else {
           try {
-            const rewardInsert = await client.query<RewardRow>(
-              `INSERT INTO rewards (restaurant_id, contact_id, code, title, expires_at, device_token_hash)
-               VALUES ($1, $2, $3, $4, $5, $6)
-               RETURNING id, code, title, expires_at, redeemed_at, created_at`,
-              [restaurant.id, insertedContact.id, code, restaurant.reward_title, expiresAt, deviceTokenHash]
+            const contactInsert = await client.query<ContactRow>(
+              `INSERT INTO contacts (
+                restaurant_id, name, phone_e164, email,
+                birth_month, birth_day, birth_year,
+                marketing_consent, consented_at, consent_text
+              ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+              RETURNING id, name, phone_e164, email, birth_month, birth_day, birth_year,
+                        marketing_consent, consented_at, consent_text, created_at`,
+              [
+                restaurant.id,
+                parsed.data.name,
+                phoneE164,
+                email,
+                birthday.birthMonth,
+                birthday.birthDay,
+                birthday.birthYear,
+                marketingConsent,
+                marketingConsent ? now : null,
+                marketingConsent ? restaurant.consent_text : null,
+              ]
             );
-            insertedReward = rewardInsert.rows[0]!;
-            break;
+            targetContact = contactInsert.rows[0]!;
           } catch (err: unknown) {
             if (isPgUniqueViolation(err)) {
-              continue;
+              await client.query('ROLLBACK');
+              const raceExisting = await findExistingContactWithReward(pool, restaurant.id, phoneE164, email);
+              if (raceExisting && raceExisting.reward) {
+                const body = await handleExistingClaim({
+                  pool,
+                  existing: { contact: raceExisting.contact, reward: raceExisting.reward },
+                  suppliedToken: suppliedDeviceToken,
+                  marketingConsent,
+                  consentText: restaurant.consent_text,
+                  now,
+                });
+                res.status(200).json(body);
+                return;
+              }
             }
             throw err;
           }
         }
 
-        if (!insertedReward) {
-          throw new Error('Failed to generate unique reward code after retries');
-        }
+        const insertedReward = await insertUniqueReward(client, {
+          restaurantId: restaurant.id,
+          contactId: targetContact.id,
+          rewardTitle: restaurant.reward_title,
+          expiresAt,
+          deviceTokenHash,
+        });
 
         await client.query('COMMIT');
 
         const body: PublicSignupResponse = {
           isExisting: false,
           alreadyClaimed: false,
-          firstName: firstNameOf(insertedContact.name),
+          firstName: firstNameOf(targetContact.name),
           deviceToken,
           reward: mapRewardSummary(insertedReward, now),
         };
@@ -295,15 +359,15 @@ async function findExistingContactWithReward(
   restaurantId: string,
   phoneE164: string,
   email: string | null
-): Promise<{ contact: ContactRow; reward: RewardWithHashRow } | null> {
+): Promise<{ contact: ContactRow; reward: RewardWithHashRow | null } | null> {
   const res = await pool.query<
     ContactRow & {
-      r_id: string;
-      r_code: string;
-      r_title: string;
+      r_id: string | null;
+      r_code: string | null;
+      r_title: string | null;
       r_expires_at: Date | null;
       r_redeemed_at: Date | null;
-      r_created_at: Date;
+      r_created_at: Date | null;
       r_device_token_hash: string | null;
     }
   >(
@@ -313,7 +377,7 @@ async function findExistingContactWithReward(
             r.expires_at AS r_expires_at, r.redeemed_at AS r_redeemed_at, r.created_at AS r_created_at,
             r.device_token_hash AS r_device_token_hash
      FROM contacts c
-     JOIN rewards r ON r.contact_id = c.id
+     LEFT JOIN rewards r ON r.contact_id = c.id
      WHERE c.restaurant_id = $1
        AND (c.phone_e164 = $2 OR ($3::text IS NOT NULL AND LOWER(c.email) = $3))
      ORDER BY (c.phone_e164 = $2) DESC
@@ -338,15 +402,17 @@ async function findExistingContactWithReward(
       consent_text: row.consent_text,
       created_at: row.created_at,
     },
-    reward: {
-      id: row.r_id,
-      code: row.r_code,
-      title: row.r_title,
-      expires_at: row.r_expires_at,
-      redeemed_at: row.r_redeemed_at,
-      created_at: row.r_created_at,
-      device_token_hash: row.r_device_token_hash,
-    },
+    reward: row.r_id
+      ? {
+          id: row.r_id,
+          code: row.r_code!,
+          title: row.r_title!,
+          expires_at: row.r_expires_at,
+          redeemed_at: row.r_redeemed_at,
+          created_at: row.r_created_at!,
+          device_token_hash: row.r_device_token_hash,
+        }
+      : null,
   };
 }
 

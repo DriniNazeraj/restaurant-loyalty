@@ -5,12 +5,19 @@ import '../config.js';
 import { runSetup } from './setup.js';
 import { runSeed } from './seed.js';
 
-export async function runReset(databaseUrl: string, seedPassword: string): Promise<void> {
+export async function runReset(
+  databaseUrl: string,
+  seedPassword: string,
+  now: Date = new Date()
+): Promise<void> {
   const client = new Client({ connectionString: databaseUrl });
   await client.connect();
   try {
     await client.query(`
       DROP TABLE IF EXISTS
+        stamp_audit_logs,
+        stamps,
+        stamp_cards,
         reward_audit_logs,
         campaigns,
         rewards,
@@ -25,7 +32,7 @@ export async function runReset(databaseUrl: string, seedPassword: string): Promi
   }
 
   await runSetup(databaseUrl);
-  await runSeed(databaseUrl, seedPassword);
+  await runSeed(databaseUrl, seedPassword, now);
 }
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
