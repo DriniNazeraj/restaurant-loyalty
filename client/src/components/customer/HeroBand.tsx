@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import { TacoHeroPattern } from "@/components/stamps/TacoStamp";
+import { useActiveStampStyle } from "@/lib/stamp-style";
 import { THEMES, useActiveTheme } from "@/lib/theme";
 
 /**
@@ -10,23 +12,34 @@ import { THEMES, useActiveTheme } from "@/lib/theme";
 export function HeroBand({ restaurantName, children }: { restaurantName: string; children: ReactNode }) {
   const theme = useActiveTheme();
   const photo = THEMES[theme].hero;
+  // B-taco (§13.2) has no photo: flat burgundy band with an original taco-shell scatter, same box and text slots.
+  const tacos = useActiveStampStyle() === "B-taco";
 
   return (
     <div className="relative h-[234px] overflow-hidden bg-neutral-900 sm:h-[340px]" data-testid="hero">
-      <img
-        key={theme}
-        src={photo.small}
-        srcSet={`${photo.small} 800w, ${photo.large} ${photo.largeWidth}w`}
-        sizes="(min-width: 768px) 768px, 100vw"
-        width={1600}
-        height={1000}
-        fetchPriority="high"
-        decoding="async"
-        alt=""
-        className="absolute inset-0 size-full object-cover"
-        data-testid="hero-image"
-      />
-      <div aria-hidden className="hero-overlay absolute inset-0" />
+      {tacos ? (
+        <>
+          <div aria-hidden className="absolute inset-0 bg-primary" data-testid="hero-taco-band" />
+          <TacoHeroPattern />
+        </>
+      ) : (
+        <>
+          <img
+            key={theme}
+            src={photo.small}
+            srcSet={`${photo.small} 800w, ${photo.large} ${photo.largeWidth}w`}
+            sizes="(min-width: 768px) 768px, 100vw"
+            width={1600}
+            height={1000}
+            fetchPriority="high"
+            decoding="async"
+            alt=""
+            className="absolute inset-0 size-full object-cover"
+            data-testid="hero-image"
+          />
+          <div aria-hidden className="hero-overlay absolute inset-0" />
+        </>
+      )}
       <header className="relative z-10 flex h-12 items-center justify-center px-5">
         <p className="font-heading text-lg font-bold text-white" data-testid="hero-wordmark">{restaurantName}</p>
       </header>
@@ -34,15 +47,17 @@ export function HeroBand({ restaurantName, children }: { restaurantName: string;
         <div className="mx-auto w-full max-w-md px-5 pb-10 text-white">{children}</div>
         {/* §10.1 says bottom-7 py-1; that box overlaps the subline by 12px at 390. bottom-6 sits it
             exactly on the card overlap edge with no overlap. */}
-        <a
-          href={photo.url}
-          target="_blank"
-          rel="noopener"
-          className="absolute right-2 bottom-6 text-[11px] text-white underline-offset-2 hover:underline"
-          data-testid="hero-credit"
-        >
-          Photo: {photo.credit} / Pexels [PH]
-        </a>
+        {tacos ? null : (
+          <a
+            href={photo.url}
+            target="_blank"
+            rel="noopener"
+            className="absolute right-2 bottom-6 text-[11px] text-white underline-offset-2 hover:underline"
+            data-testid="hero-credit"
+          >
+            Photo: {photo.credit} / Pexels [PH]
+          </a>
+        )}
       </div>
     </div>
   );
