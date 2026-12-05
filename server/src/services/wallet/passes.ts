@@ -1,3 +1,4 @@
+import type { WalletHeroStyle } from '../../schemas.js';
 import type { LoyaltyClass, LoyaltyObject, LoyaltyObjectPatch, WalletImage, WalletMessage } from './client.js';
 import { passBackgroundColor } from '../../utils/contrast.js';
 
@@ -20,6 +21,8 @@ export interface PassCardState {
   stampCount: number;
   stampsRequired: number;
   rewardTitle: string;
+  /** null / omitted = generic /wallet/stamps-5-{n}.png */
+  walletHeroStyle?: WalletHeroStyle | null;
 }
 
 export function classIdFor(issuerId: string, slug: string): string {
@@ -29,8 +32,12 @@ export function classIdFor(issuerId: string, slug: string): string {
 export function heroImageFor(publicBaseUrl: string, card: PassCardState): WalletImage | null {
   if (card.stampsRequired !== WALLET_HERO_STAMPS_REQUIRED) return null;
   const count = Math.min(WALLET_HERO_STAMPS_REQUIRED, Math.max(0, Math.trunc(card.stampCount)));
+  const style = card.walletHeroStyle;
+  const path = style
+    ? `/wallet/${style}/stamps-5-${count}.png`
+    : `/wallet/stamps-5-${count}.png`;
   return {
-    sourceUri: { uri: `${publicBaseUrl}/wallet/stamps-5-${count}.png` },
+    sourceUri: { uri: `${publicBaseUrl}${path}` },
     contentDescription: {
       defaultValue: { language: 'en', value: `${count} of ${WALLET_HERO_STAMPS_REQUIRED} stamps` },
     },
