@@ -304,21 +304,24 @@ Until these are done the server runs in mock mode (`GOOGLE_WALLET_MODE=mock`) or
 #### Env vars
 | var | required | meaning |
 |---|---|---|
-| `GOOGLE_WALLET_MODE` | no | `mock` = in-memory mock client, fake save links, nothing sent to Google. Use for local dev and tests. Wins over the real vars. |
+| `GOOGLE_WALLET_MODE` | no | `mock` (any case, trimmed) = in-memory mock client, fake save links, nothing sent to Google. Use for local dev and tests. Wins over the real vars. An unknown value is ignored (real or off, depending on the other vars) and logs a warning once. |
 | `GOOGLE_WALLET_MOCK_FAIL` | no | Dev only, and only when `GOOGLE_WALLET_MODE=mock`. Set to `1` to make mock `upsertObject` and `patchObject` throw. Use it on a running server to prove a stamp still returns `201` and `wallet_passes.last_sync_error` is set. Ignored in real mode. |
 | `GOOGLE_WALLET_ISSUER_ID` | real mode | Wallet Console issuer id. Prefixes every class and object id. |
 | `GOOGLE_WALLET_SA_KEY_B64` | real mode | base64 of the service account JSON key. Never logged. |
 | `GOOGLE_WALLET_ORIGINS` | no | comma list put in the save JWT `origins`. Default: origin of `PUBLIC_BASE_URL`. |
 | `PUBLIC_BASE_URL` | no | public https origin for the logo. Default: `PUBLIC_APP_ORIGIN`. |
 
-Mode is picked at startup: `GOOGLE_WALLET_MODE=mock` → mock; else both real vars set → real Google; else wallet is off (save-link `503`, sync is a no-op). The startup log says which (`Google Wallet: mock mode | configured | not configured`).
+Mode is picked at startup: `GOOGLE_WALLET_MODE=mock` (case-insensitive, trimmed) → mock; else both real vars set → real Google, after checks; else wallet is off (save-link `503`, sync is a no-op). The startup log says which (`Google Wallet: mock mode | configured | not configured`).
+
+In real mode the server parses `GOOGLE_WALLET_SA_KEY_B64` at boot (base64 JSON with `client_email` and a `private_key` that Node can load) and requires `PUBLIC_BASE_URL` or its fallback to be an `https` origin. If a check fails it logs one clear error (no key material) and treats Wallet as not configured (`503 WALLET_NOT_CONFIGURED` on save-link). A bad key never crashes the process.
 
 #### Ids, barcode, tables
 - Class id: `<issuerId>.rl_<slug>`. Object id: `<issuerId>.rl_<slug>_<24 hex random chars>`. No phone, email or contact id in any id. The pass token (`rlp_…`) and the Google object id are **per contact** and stay the same across give-reward and a new card: the existing pass is patched back to `"0 / N"`, it is not replaced.
 - **The barcode is a QR code that encodes exactly `rlp_<32 chars>`**: the literal prefix `rlp_` then 32 URL-safe base64 characters (`[A-Za-z0-9_-]`, regex `^rlp_[A-Za-z0-9_-]{32}$`, 36 chars total). It is a random per-contact token, stored in `wallet_passes.pass_token` (unique). The prefix lets the scanner tell it from the table QR (a `/r/:slug` URL). Feed the scanned string unchanged to `GET /api/contacts/by-pass?code=`.
 - Table `wallet_passes` (migration `004_wallet_passes.sql`): `contact_id` unique, `pass_token` unique, `object_id` unique, `created_at`, `last_synced_at`, `last_sync_error`, `reward_notified_card_id`. Run `npm run db:setup --prefix server` to apply it.
 - Class (per restaurant): `issuerName` = restaurant name, `programName` = `"Stamp Card"`, `hexBackgroundColor` = restaurant `brandColor` if it has at least 4.5:1 contrast against white text, otherwise `#1A1A1A` (also used when the colour is missing or not a `#RRGGBB` hex), `programLogo` from `${PUBLIC_BASE_URL}/wallet/logo.png`, `reviewStatus: UNDER_REVIEW`, text module "How It Works".
-- Object: `accountName` = customer name, `loyaltyPoints` = label `Stamps`, value `"X / N"` (note the spaces, e.g. `"3 / 5"`; N = restaurant `stampsRequired`), text module `reward` ("Reward" / `"<title> at N stamps"`, or "Reward Ready" / `"Show this card to staff for your <title>."` when full), `barcode` `QR_CODE`, `state: ACTIVE`.
+- Object: `accountName` = customer name, `loyaltyPoints` = label `Stamps`, value `"X / N"` (note the spaces, e.g. `"3 / 5"`; N = restaurant `stampsRequired`). **X is clamped to N**: the pass shows `min(count, N) / N`, never `"6 / 5"`, if the owner later lowers N below the stamp count. The staff API still returns the raw `stampCount`. Reward Ready stays true when `count >= N`. The hero (when N = 5) uses `min(count, 5)`.
+- Reward text module: "Reward" / `"<title> at N stamps"`, or "Reward Ready" / `"Show this card to staff for your <title>."` when `count >= N`. `barcode` `QR_CODE`, `state: ACTIVE`.
 - `heroImage`: when N = 5, `${PUBLIC_BASE_URL}/wallet/stamps-5-{count}.png` (`count` is the current stamp count, 0..5). When N is anything else, the hero is omitted on insert. On every later PATCH the field is always sent: the Image when N = 5, or `"heroImage": null` when N ≠ 5. That is Google's documented PATCH delete semantics (set the field to `null`); do not send an empty Image object, and do not use a full PUT/update just to clear it. `updateMask` is not required for the raw REST client because `JSON.stringify` keeps the null.
 
 #### `POST /api/public/restaurants/:slug/wallet/google`

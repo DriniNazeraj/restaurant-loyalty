@@ -118,7 +118,7 @@ describe('birthday week calculation (Europe/Tirane, Mon-Sun, Feb 29, Dec/Jan wra
 });
 
 import { contrastRatio, passBackgroundColor, PASS_BACKGROUND_FALLBACK } from '../src/utils/contrast.js';
-import { buildObject, buildPatch, heroImageFor } from '../src/services/wallet/passes.js';
+import { buildObject, buildPatch, displayStampCount, heroImageFor } from '../src/services/wallet/passes.js';
 
 describe('passBackgroundColor (DESIGN.md §12.4b)', () => {
   it('keeps colours that already have at least 4.5:1 against white', () => {
@@ -173,5 +173,20 @@ describe('wallet heroImage', () => {
     const obj = buildObject('iss', base, 'demo-bistro', 'iss.rl_demo-bistro_abc', 'rlp_' + 'a'.repeat(32), card(3, 8));
     expect(obj.heroImage).toBeUndefined();
     expect('heroImage' in obj).toBe(false);
+  });
+
+  it('clamps the displayed stamps to min(count, N) / N and the hero to min(count, 5) when N is 5', () => {
+    expect(displayStampCount(6, 5)).toBe(5);
+    const over = buildPatch(base, card(6, 5));
+    expect(over.loyaltyPoints.balance.string).toBe('5 / 5');
+    expect(over.loyaltyPoints.balance.string).not.toBe('6 / 5');
+    expect(over.textModulesData[0]!.header).toBe('Reward Ready');
+    expect(over.heroImage?.sourceUri.uri).toBe('https://rl.example/wallet/stamps-5-5.png');
+    expect(heroImageFor(base, card(6, 5))?.sourceUri.uri).toBe('https://rl.example/wallet/stamps-5-5.png');
+
+    const stillOpen = buildPatch(base, card(6, 8));
+    expect(stillOpen.loyaltyPoints.balance.string).toBe('6 / 8');
+    expect(stillOpen.textModulesData[0]!.header).toBe('Reward');
+    expect(stillOpen.heroImage).toBeNull();
   });
 });

@@ -58,11 +58,16 @@ export function buildClass(issuerId: string, publicBaseUrl: string, r: PassResta
   };
 }
 
+export function displayStampCount(stampCount: number, stampsRequired: number): number {
+  return Math.max(0, Math.min(Math.trunc(stampCount), stampsRequired));
+}
+
 export function buildPatch(publicBaseUrl: string, card: PassCardState): LoyaltyObjectPatch {
   const ready = card.stampCount >= card.stampsRequired;
+  const shown = displayStampCount(card.stampCount, card.stampsRequired);
   return {
     accountName: card.customerName,
-    loyaltyPoints: { label: 'Stamps', balance: { string: `${card.stampCount} / ${card.stampsRequired}` } },
+    loyaltyPoints: { label: 'Stamps', balance: { string: `${shown} / ${card.stampsRequired}` } },
     textModulesData: [
       ready
         ? { id: 'reward', header: 'Reward Ready', body: `Show this card to staff for your ${card.rewardTitle}.` }

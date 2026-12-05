@@ -8,7 +8,7 @@ import { createPool } from '../src/db/pool.js';
 import { runReset } from '../src/db/reset.js';
 import { createApp } from '../src/app.js';
 import { GoogleWalletClient, MockWalletClient } from '../src/services/wallet/client.js';
-import { loadWalletRuntime, type WalletRuntime } from '../src/services/wallet/runtime.js';
+import { loadWalletRuntime, resetWalletRuntimeLogState, type WalletRuntime } from '../src/services/wallet/runtime.js';
 
 const TEST_DB_URL =
   process.env.TEST_DATABASE_URL ||
@@ -414,6 +414,44 @@ describe('Google Wallet back end', () => {
       expect(client.callsOf('addMessage')).toHaveLength(0);
     });
 
+    it('clamps the pass to min(count, N)/N when the owner lowers N, notifies once, and does not re-notify after raising N', async () => {
+      const { contactId } = await giveElenaAPass();
+      const owner = await loginAs('owner@demo-bistro.local');
+      const staff = await loginAs('staff@demo-bistro.local');
+      const ownerAuth = { Authorization: `Bearer ${owner}` };
+      const staffAuth = { Authorization: `Bearer ${staff}` };
+
+      expect((await request(app).patch('/api/restaurant/settings').set(ownerAuth).send({ stampsRequired: 8 })).status).toBe(200);
+      await vi.waitFor(() => expect(patchStrings().at(-1)).toBe('3 / 8'));
+
+      for (let i = 0; i < 3; i++) {
+        expect((await request(app).post(`/api/contacts/${contactId}/stamps`).set(staffAuth)).status).toBe(201);
+        currentNow = new Date(currentNow.getTime() + 120_000);
+      }
+      const atSix = await request(app).get(`/api/contacts/by-phone?phone=0691001001`).set(staffAuth);
+      expect(atSix.body.card).toMatchObject({ stampCount: 6, stampsRequired: 8, rewardReady: false });
+      await vi.waitFor(() => expect(patchStrings().at(-1)).toBe('6 / 8'));
+
+      expect((await request(app).patch('/api/restaurant/settings').set(ownerAuth).send({ stampsRequired: 5 })).status).toBe(200);
+      await vi.waitFor(() => expect(patchStrings().at(-1)).toBe('5 / 5'));
+      const lowered = client.callsOf('patchObject').at(-1)!;
+      expect(lowered.patch.loyaltyPoints.balance.string).not.toBe('6 / 5');
+      expect(lowered.patch.heroImage?.sourceUri.uri).toBe('https://rl.example/wallet/stamps-5-5.png');
+      expect(lowered.patch.textModulesData[0]!.header).toBe('Reward Ready');
+      await vi.waitFor(() => expect(client.callsOf('addMessage')).toHaveLength(1));
+
+      const staffView = await request(app).get(`/api/contacts/by-phone?phone=0691001001`).set(staffAuth);
+      expect(staffView.body.card).toMatchObject({ stampCount: 6, stampsRequired: 5, rewardReady: true });
+
+      expect((await request(app).patch('/api/restaurant/settings').set(ownerAuth).send({ stampsRequired: 8 })).status).toBe(200);
+      await vi.waitFor(() => expect(patchStrings().at(-1)).toBe('6 / 8'));
+      expect(client.callsOf('addMessage')).toHaveLength(1);
+
+      expect((await request(app).patch('/api/restaurant/settings').set(ownerAuth).send({ stampsRequired: 5 })).status).toBe(200);
+      await vi.waitFor(() => expect(patchStrings().at(-1)).toBe('5 / 5'));
+      expect(client.callsOf('addMessage')).toHaveLength(1);
+    });
+
   describe('wallet client wiring', () => {
     it('picks the implementation from env', async () => {
       expect(loadWalletRuntime({}, 'http://localhost:5173')).toBeNull();
@@ -440,9 +478,18 @@ describe('Google Wallet back end', () => {
       expect(real.publicBaseUrl).toBe('https://pub.example');
       expect(real.clientEmail).toBe('sa@p.iam.gserviceaccount.com');
 
-      expect(() => loadWalletRuntime({ GOOGLE_WALLET_ISSUER_ID: '1', GOOGLE_WALLET_SA_KEY_B64: 'not-json' }, 'x')).toThrow(
-        /GOOGLE_WALLET_SA_KEY_B64/
-      );
+      resetWalletRuntimeLogState();
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      expect(loadWalletRuntime({ GOOGLE_WALLET_MODE: ' MOCK ' }, 'http://localhost:5173')!.mock).toBe(true);
+      expect(loadWalletRuntime({ GOOGLE_WALLET_MODE: 'Mock' }, 'http://localhost:5173')!.mock).toBe(true);
+      expect(warnSpy).not.toHaveBeenCalled();
+
+      expect(loadWalletRuntime({ GOOGLE_WALLET_MODE: 'production' }, 'http://localhost:5173')).toBeNull();
+      expect(loadWalletRuntime({ GOOGLE_WALLET_MODE: 'real' }, 'http://localhost:5173')).toBeNull();
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+      expect(String(warnSpy.mock.calls[0])).toMatch(/GOOGLE_WALLET_MODE/);
+      expect(String(warnSpy.mock.calls[0])).toMatch(/production/);
+      warnSpy.mockRestore();
 
       const failing = loadWalletRuntime({ GOOGLE_WALLET_MODE: 'mock', GOOGLE_WALLET_MOCK_FAIL: '1' }, 'http://localhost:5173')!;
       expect(failing.mock).toBe(true);
@@ -474,6 +521,42 @@ describe('Google Wallet back end', () => {
       // ignored unless MODE=mock
       const ignored = loadWalletRuntime({ GOOGLE_WALLET_MOCK_FAIL: '1' }, 'http://localhost:5173');
       expect(ignored).toBeNull();
+    });
+
+    it('real-mode startup validation: bad key or non-https base url disables Wallet without crashing or logging secrets', () => {
+      const { privateKey } = generateKeyPairSync('rsa', {
+        modulusLength: 2048,
+        publicKeyEncoding: { type: 'spki', format: 'pem' },
+        privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+      });
+      const goodB64 = Buffer.from(JSON.stringify({ client_email: 'sa@p.iam.gserviceaccount.com', private_key: privateKey })).toString('base64');
+      const badPemB64 = Buffer.from(JSON.stringify({ client_email: 'sa@p.iam.gserviceaccount.com', private_key: 'not-a-pem-key' })).toString('base64');
+      const missingFieldsB64 = Buffer.from(JSON.stringify({ type: 'service_account' })).toString('base64');
+
+      const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      expect(loadWalletRuntime({ GOOGLE_WALLET_ISSUER_ID: '1', GOOGLE_WALLET_SA_KEY_B64: 'not-json' }, 'https://ok.example')).toBeNull();
+      expect(loadWalletRuntime({ GOOGLE_WALLET_ISSUER_ID: '1', GOOGLE_WALLET_SA_KEY_B64: missingFieldsB64 }, 'https://ok.example')).toBeNull();
+      expect(loadWalletRuntime({ GOOGLE_WALLET_ISSUER_ID: '1', GOOGLE_WALLET_SA_KEY_B64: badPemB64 }, 'https://ok.example')).toBeNull();
+      expect(loadWalletRuntime({ GOOGLE_WALLET_ISSUER_ID: '1', GOOGLE_WALLET_SA_KEY_B64: goodB64 }, 'http://localhost:5173')).toBeNull();
+      expect(loadWalletRuntime({ GOOGLE_WALLET_ISSUER_ID: '1', GOOGLE_WALLET_SA_KEY_B64: goodB64, PUBLIC_BASE_URL: 'http://insecure.example' }, 'https://ok.example')).toBeNull();
+
+      const logged = errSpy.mock.calls.flat().map(String).join('\n');
+      expect(errSpy).toHaveBeenCalled();
+      expect(logged).toMatch(/Google Wallet is not configured/);
+      expect(logged).not.toContain(privateKey);
+      expect(logged).not.toContain(goodB64);
+      expect(logged).not.toContain(badPemB64);
+      expect(logged).not.toContain('BEGIN');
+      errSpy.mockRestore();
+
+      const ok = loadWalletRuntime(
+        { GOOGLE_WALLET_ISSUER_ID: '1', GOOGLE_WALLET_SA_KEY_B64: goodB64, PUBLIC_BASE_URL: 'https://ok.example/' },
+        'http://localhost:5173'
+      );
+      expect(ok).not.toBeNull();
+      expect(ok!.mock).toBe(false);
+      expect(ok!.publicBaseUrl).toBe('https://ok.example');
     });
 
     it('GOOGLE_WALLET_MOCK_FAIL: stamp still returns 201 and last_sync_error is recorded', async () => {
