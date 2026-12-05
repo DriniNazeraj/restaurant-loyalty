@@ -1,7 +1,9 @@
-import type { ReactNode } from "react";
-import { TacoHeroPattern } from "@/components/stamps/TacoStamp";
+import { lazy, Suspense, type ReactNode } from "react";
 import { useActiveStampStyle } from "@/lib/stamp-style";
 import { THEMES, useActiveTheme } from "@/lib/theme";
+
+// Own chunk: only restaurants with the B-taco style fetch the decorative pattern.
+const TacoHeroPattern = lazy(() => import("@/components/stamps/TacoHeroPattern"));
 
 /**
  * DESIGN.md §10.1 photo hero: fixed-height box so the LCP image can't shift layout;
@@ -20,7 +22,9 @@ export function HeroBand({ restaurantName, children }: { restaurantName: string;
       {tacos ? (
         <>
           <div aria-hidden className="absolute inset-0 bg-primary" data-testid="hero-taco-band" />
-          <TacoHeroPattern />
+          <Suspense fallback={null}>
+            <TacoHeroPattern />
+          </Suspense>
         </>
       ) : (
         <>
