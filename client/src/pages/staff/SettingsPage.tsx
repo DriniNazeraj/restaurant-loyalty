@@ -91,7 +91,7 @@ export default function SettingsPage() {
         stampRewardTitle: stampReward,
       });
       updateSessionRestaurant(restaurant);
-      applyRestaurantTheme(restaurant.brandColor, restaurant.stampStyle);
+      applyRestaurantTheme(restaurant.brandColor, restaurant.walletHeroStyle);
       setForm(toForm(restaurant));
       toast.success("Saved");
     } catch (error) {

@@ -20,7 +20,7 @@ export function usePublicRestaurant(slug: string): [RestaurantState, () => void]
       .getRestaurant(slug)
       .then(({ restaurant }) => {
         if (cancelled) return;
-        applyRestaurantTheme(restaurant.brandColor, restaurant.stampStyle);
+        applyRestaurantTheme(restaurant.brandColor, restaurant.walletHeroStyle);
         setDocumentMeta({
           title: restaurant.name,
           description: restaurantDescription(restaurant.name, restaurant.rewardTitle),

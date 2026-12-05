@@ -1,6 +1,6 @@
 /*
  * DESIGN.md §13.2: per-restaurant stamp styles on html[data-stamp-style] (set from the restaurant's
- * `stampStyle`, see lib/stamp-style.ts). Same variable contract as themes.css, loaded after it, so a
+ * `walletHeroStyle`, see lib/stamp-style.ts). Same variable contract as themes.css, loaded after it, so a
  * styled restaurant overrides whatever data-theme is active; other restaurants never match.
  * Contrast (on #FFF7E8 / card #FFFDF7): ink 13.8, muted 8.6, primary 9.6, input edge 5.3.
  */

@@ -41,8 +41,8 @@ export function StaffShell({ children }: { children: ReactNode }) {
   }, [token]);
 
   useEffect(() => {
-    applyRestaurantTheme(session?.restaurant.brandColor, session?.restaurant.stampStyle);
-  }, [session?.restaurant.brandColor, session?.restaurant.stampStyle]);
+    applyRestaurantTheme(session?.restaurant.brandColor, session?.restaurant.walletHeroStyle);
+  }, [session?.restaurant.brandColor, session?.restaurant.walletHeroStyle]);
 
   function logout() {
     clearStaffSession();

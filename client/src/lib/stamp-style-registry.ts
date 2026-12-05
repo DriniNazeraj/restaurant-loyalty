@@ -1,6 +1,6 @@
 /**
  * Per-restaurant stamp styles (DESIGN.md §13.2). A style is picked by the restaurant's
- * `stampStyle` value, never by slug. Null, missing or unknown values mean the default look
+ * `walletHeroStyle` value, never by slug. Null, missing or unknown values mean the default look
  * (the active theme, unchanged). Pure data + helpers: no DOM, no "@/" imports, so it is unit-testable.
  */
 export const STAMP_STYLE_IDS = ["B-taco"] as const;

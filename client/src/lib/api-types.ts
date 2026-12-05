@@ -25,11 +25,8 @@ export type PublicRestaurant = {
   consentText: string;
   offerActive: boolean;
   rewardExpiryDays: number | null;
-  /**
-   * PLACEHOLDER field name: back end's per-restaurant stamp style key (`"B-taco"`, or null for the
-   * default look) is not posted yet. Swap the name here, in restaurant-theme.ts and the call sites.
-   */
-  stampStyle?: string | null;
+  /** Per-restaurant stamp / Wallet hero style (`"B-taco"`, or null for the default look). */
+  walletHeroStyle?: string | null;
 };
 
 export type StaffRestaurant = PublicRestaurant & {

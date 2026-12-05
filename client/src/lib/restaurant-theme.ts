@@ -5,10 +5,10 @@ import { applyRestaurantTint } from "@/lib/theme";
  * Restaurant brand colour tints the active theme's primary (DESIGN.md §2 / §10.2).
  * Ignored while the theme demo switcher is on, so themes compare cleanly.
  */
-export function applyRestaurantTheme(brandColor?: string | null, stampStyle?: string | null): void {
+export function applyRestaurantTheme(brandColor?: string | null, walletHeroStyle?: string | null): void {
   // A stamp style owns its palette: the brand tint (inline --primary) would override it.
-  applyRestaurantTint(resolveStampStyle(stampStyle) ? null : brandColor);
-  applyStampStyle(stampStyle);
+  applyRestaurantTint(resolveStampStyle(walletHeroStyle) ? null : brandColor);
+  applyStampStyle(walletHeroStyle);
 }
 
 export function contrastRatioAgainstWhite(hex: string): number | null {

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { resolveStampStyle, stampRows } from "./stamp-style-registry.ts";
 
-test("B-taco resolves from the stampStyle value", () => {
+test("B-taco resolves from the walletHeroStyle value", () => {
   assert.equal(resolveStampStyle("B-taco"), "B-taco");
 });
 

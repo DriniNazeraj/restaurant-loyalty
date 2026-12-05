@@ -51,7 +51,7 @@ export default function LoginPage() {
     try {
       const result = await api.login(values.email, values.password);
       saveStaffSession(result);
-      applyRestaurantTheme(result.restaurant.brandColor, result.restaurant.stampStyle);
+      applyRestaurantTheme(result.restaurant.brandColor, result.restaurant.walletHeroStyle);
       navigate(from, { replace: true });
     } catch (err) {
       if (err instanceof ApiError && err.code === "RATE_LIMITED") {
