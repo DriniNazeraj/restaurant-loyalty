@@ -198,6 +198,57 @@ export class WalletService {
     }
   }
 
+  /**
+   * Re-push the class and every pass for a restaurant (CLI: `npm run wallet:resync -- <slug>`).
+   * Waits for each pass. Works in mock mode. Throws if Wallet is off or the slug is unknown.
+   */
+  async resyncRestaurantBySlug(slug: string): Promise<{
+    slug: string;
+    name: string;
+    walletHeroStyle: string | null;
+    passCount: number;
+    patched: number;
+    failed: number;
+  }> {
+    if (!this.runtime) {
+      throw new AppError(503, 'WALLET_NOT_CONFIGURED', 'Google Wallet is not set up on this server');
+    }
+    const restRes = await this.pool.query<RestaurantRow>(
+      `SELECT ${RESTAURANT_COLUMNS} FROM restaurants WHERE slug = $1`,
+      [slug]
+    );
+    const restaurant = restRes.rows[0];
+    if (!restaurant) throw new AppError(404, 'NOT_FOUND', `Restaurant not found: ${slug}`);
+
+    await this.runtime.client.ensureClass(
+      buildClass(this.runtime.issuerId, this.runtime.publicBaseUrl, passRestaurant(restaurant))
+    );
+
+    const passes = await this.pool.query<{ contact_id: string }>(
+      `SELECT contact_id FROM wallet_passes WHERE restaurant_id = $1`,
+      [restaurant.id]
+    );
+    let patched = 0;
+    let failed = 0;
+    for (const row of passes.rows) {
+      await this.syncContact(row.contact_id);
+      const errRes = await this.pool.query<{ last_sync_error: string | null }>(
+        `SELECT last_sync_error FROM wallet_passes WHERE contact_id = $1`,
+        [row.contact_id]
+      );
+      if (errRes.rows[0]?.last_sync_error) failed += 1;
+      else patched += 1;
+    }
+    return {
+      slug: restaurant.slug,
+      name: restaurant.name,
+      walletHeroStyle: restaurant.wallet_hero_style,
+      passCount: passes.rows.length,
+      patched,
+      failed,
+    };
+  }
+
   private async runContactSync(contactId: string): Promise<void> {
     const runtime = this.runtime;
     if (!runtime) return;
