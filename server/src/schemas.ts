@@ -187,6 +187,19 @@ export const LookupByPhoneQuerySchema = z.object({
 });
 export type LookupByPhoneQuery = z.infer<typeof LookupByPhoneQuerySchema>;
 
+export const PASS_TOKEN_REGEX = /^rlp_[A-Za-z0-9_-]{32}$/;
+
+export const LookupByPassQuerySchema = z.object({
+  code: z.string().trim().regex(PASS_TOKEN_REGEX, 'Not a wallet pass code (expected rlp_ followed by 32 characters)'),
+});
+export type LookupByPassQuery = z.infer<typeof LookupByPassQuerySchema>;
+
+export const WalletSaveLinkResponseSchema = z.object({
+  saveUrl: z.string().url(),
+  mock: z.boolean(),
+});
+export type WalletSaveLinkResponse = z.infer<typeof WalletSaveLinkResponseSchema>;
+
 export const CreateStaffContactRequestSchema = z.object({
   name: z.string().trim().min(1, 'Name is required').max(60, 'Name must be at most 60 characters'),
   phone: z.string().trim().min(5, 'Phone number is required').max(32, 'Phone number is too long'),

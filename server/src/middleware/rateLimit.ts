@@ -31,6 +31,8 @@ export interface RateLimiters {
   rewardLookup: RequestHandler;
   rewardRedeem: RequestHandler;
   contactPhoneLookup: RequestHandler;
+  contactPassLookup: RequestHandler;
+  walletSaveLink: RequestHandler;
   stampMutate: RequestHandler;
 }
 
@@ -44,6 +46,8 @@ export function createRateLimiters(disabled = false): RateLimiters {
       rewardLookup: pass,
       rewardRedeem: pass,
       contactPhoneLookup: pass,
+      contactPassLookup: pass,
+      walletSaveLink: pass,
       stampMutate: pass,
     };
   }
@@ -62,6 +66,13 @@ export function createRateLimiters(disabled = false): RateLimiters {
       'Too many searches, wait a minute.',
       perIpAndStaff
     ),
+    contactPassLookup: makeLimiter(
+      60_000,
+      30,
+      'Too many searches, wait a minute.',
+      perIpAndStaff
+    ),
+    walletSaveLink: makeLimiter(60_000, 15, 'Too many tries, wait a minute and try again.'),
     stampMutate: makeLimiter(
       60_000,
       60,

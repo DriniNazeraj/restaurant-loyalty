@@ -5,12 +5,14 @@ import {
   ContactsFilterQuerySchema,
   CreateStaffContactRequestSchema,
   ListContactsQuerySchema,
+  LookupByPassQuerySchema,
   LookupByPhoneQuerySchema,
   type ContactsFilterQuery,
   type ListContactsResponse,
 } from '../schemas.js';
 import { requireOwnerRole } from '../middleware/auth.js';
 import type { RateLimiters } from '../middleware/rateLimit.js';
+import type { WalletService } from '../services/wallet/service.js';
 import { AppError, formatZodDetails } from '../utils/errors.js';
 import { buildCsv } from '../utils/csv.js';
 import { normalizePhoneE164 } from '../utils/phone.js';
@@ -146,7 +148,8 @@ export function createContactsRouter(
   pool: Pool,
   requireStaffAuth: RequestHandler,
   limiters: RateLimiters,
-  clock: () => Date
+  clock: () => Date,
+  wallet: WalletService
 ): Router {
   const router = Router();
   router.use(requireStaffAuth);
@@ -171,6 +174,23 @@ export function createContactsRouter(
         throw new AppError(404, 'NOT_FOUND', `No customer with ${phoneE164}`);
       }
 
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Lookup by Google Wallet pass barcode (same shape as by-phone)
+  router.get('/by-pass', limiters.contactPassLookup, async (req, res, next) => {
+    try {
+      const parsed = LookupByPassQuerySchema.safeParse(req.query);
+      if (!parsed.success) {
+        throw new AppError(400, 'VALIDATION_ERROR', 'Invalid pass code', formatZodDetails(parsed.error));
+      }
+      const result = await wallet.findCustomerByPassToken(req.auth!.restaurantId, parsed.data.code);
+      if (!result) {
+        throw new AppError(404, 'NOT_FOUND', 'No customer with that pass');
+      }
       res.json(result);
     } catch (err) {
       next(err);
@@ -372,6 +392,7 @@ export function createContactsRouter(
         now: clock(),
       });
 
+      void wallet.syncContact(contactId); // best-effort, after the DB commit
       res.status(201).json(state);
     } catch (err) {
       next(err);
@@ -391,6 +412,7 @@ export function createContactsRouter(
         now: clock(),
       });
 
+      void wallet.syncContact(contactId); // best-effort, after the DB commit
       res.json(state);
     } catch (err) {
       next(err);
@@ -409,6 +431,7 @@ export function createContactsRouter(
         now: clock(),
       });
 
+      void wallet.syncContact(contactId); // best-effort, after the DB commit
       res.json(result);
     } catch (err) {
       next(err);
