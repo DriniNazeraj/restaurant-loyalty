@@ -69,6 +69,7 @@ export const PublicRestaurantSchema = z.object({
   consentText: z.string(),
   offerActive: z.boolean(),
   rewardExpiryDays: z.number().int().positive().nullable(),
+  walletHeroStyle: WalletHeroStyleSchema.nullable(),
 });
 export type PublicRestaurant = z.infer<typeof PublicRestaurantSchema>;
 
@@ -427,6 +428,7 @@ export const UpdateRestaurantSettingsRequestSchema = z
     rewardExpiryDays: z.number().int().min(1).max(3650).nullable().optional(),
     stampsRequired: z.number().int().min(3).max(20).optional(),
     stampRewardTitle: z.string().trim().min(1).max(60).optional(),
+    walletHeroStyle: WalletHeroStyleSchema.nullable().optional(),
   })
   .refine((data) => Object.keys(data).length > 0, {
     message: 'At least one setting field must be provided',

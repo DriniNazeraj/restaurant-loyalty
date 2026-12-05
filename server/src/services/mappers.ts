@@ -6,6 +6,7 @@ import type {
   RewardSummary,
   StaffRestaurant,
   StaffRewardDetail,
+  WalletHeroStyle,
 } from '../schemas.js';
 
 export interface RestaurantRow {
@@ -22,6 +23,7 @@ export interface RestaurantRow {
   offer_active: boolean;
   stamps_required: number;
   stamp_reward_title: string;
+  wallet_hero_style: WalletHeroStyle | null;
 }
 
 export function mapPublicRestaurant(row: RestaurantRow): PublicRestaurant {
@@ -36,6 +38,7 @@ export function mapPublicRestaurant(row: RestaurantRow): PublicRestaurant {
     consentText: row.consent_text,
     offerActive: row.offer_active,
     rewardExpiryDays: row.reward_expiry_days,
+    walletHeroStyle: row.wallet_hero_style,
   };
 }
 

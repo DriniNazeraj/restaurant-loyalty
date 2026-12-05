@@ -36,7 +36,7 @@ export function createAuthRouter(
         `SELECT s.id AS staff_id, s.email AS staff_email, s.name AS staff_name,
                 s.role AS staff_role, s.password_hash, s.restaurant_id,
                 r.id, r.slug, r.name, r.tagline, r.reward_title, r.reward_description,
-                r.brand_color, r.consent_text, r.timezone, r.reward_expiry_days, r.offer_active, r.stamps_required, r.stamp_reward_title
+                r.brand_color, r.consent_text, r.timezone, r.reward_expiry_days, r.offer_active, r.stamps_required, r.stamp_reward_title, r.wallet_hero_style
          FROM staff_users s
          JOIN restaurants r ON r.id = s.restaurant_id
          WHERE LOWER(s.email) = $1`,
@@ -88,7 +88,7 @@ export function createAuthRouter(
         `SELECT s.id AS staff_id, s.email AS staff_email, s.name AS staff_name,
                 s.role AS staff_role, s.password_hash, s.restaurant_id,
                 r.id, r.slug, r.name, r.tagline, r.reward_title, r.reward_description,
-                r.brand_color, r.consent_text, r.timezone, r.reward_expiry_days, r.offer_active, r.stamps_required, r.stamp_reward_title
+                r.brand_color, r.consent_text, r.timezone, r.reward_expiry_days, r.offer_active, r.stamps_required, r.stamp_reward_title, r.wallet_hero_style
          FROM staff_users s
          JOIN restaurants r ON r.id = s.restaurant_id
          WHERE s.id = $1 AND s.restaurant_id = $2`,
