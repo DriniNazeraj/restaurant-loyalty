@@ -30,6 +30,9 @@ export type ContactRewardFilter = z.infer<typeof ContactRewardFilterSchema>;
 export const ContactSortSchema = z.enum(['newest', 'name']);
 export type ContactSort = z.infer<typeof ContactSortSchema>;
 
+export const WalletHeroStyleSchema = z.enum(['B-taco']);
+export type WalletHeroStyle = z.infer<typeof WalletHeroStyleSchema>;
+
 export const StampAuditActionSchema = z.enum([
   'add_stamp',
   'undo_stamp',
