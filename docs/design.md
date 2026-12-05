@@ -1,4 +1,4 @@
-# Restaurant QR Loyalty — Design Spec v1.0
+# Restaurant QR Loyalty — Design Spec v1.3 (v1.0 + §10 redesign + §11 staff stamp lookup + §12 Google Wallet card)
 
 Owner: ui/ux designer · 2026-11-26 · Stack: Vite React + TS + Tailwind + shadcn/Radix.
 All restaurant branding, copy and offers marked **[PH]** are placeholders. No real photos; the logo is a text wordmark placeholder.
@@ -76,13 +76,13 @@ From top to bottom on one scroll, with the form starting above the fold on a 390
    - eyebrow `text-sm` `--brand` "Welcome to [PH] Trattoria";
    - H1 `text-4xl` "Your first appetizer is on us" [PH];
    - one line `--ink-muted` "Leave your details and show the code to your waiter. Takes 20 seconds."
-   - No hero photo, which keeps it fast and avoids photo placeholders. An illustrated plate icon is optional, as a placeholder.
+   - **Superseded by §10.1:** the header and offer block now sit inside a photo hero.
 3. **Form card** (`bg-surface rounded-2xl p-5`, label above each field):
    | field | control | rules |
    |---|---|---|
    | Name | Input `autocomplete="given-name"` | required, 1–60 |
    | Phone | country Select (default 🇦🇱 +355) + Input `type="tel" inputmode="tel" autocomplete="tel"` | required, valid E.164; this is the one-reward-per-person key |
-   | Email | Input `type="email" autocomplete="email"` | optional; valid email only when filled |
+   | Email (optional) | Input `type="email" autocomplete="email"`, label "Email (optional)" | optional; format checked only if something was typed ("That email doesn't look right"); empty is sent as `null`, never `""` |
    | Birthday (optional) | two Selects, **Day** and **Month**, with no year | helper "So we can treat you on your birthday" |
    | Marketing consent | Checkbox, **unticked by default**, 24px box inside a `min-h-11` (44px) row; the whole row incl. label text is the `<label>`, tappable | label: "Send me offers from [PH] Trattoria by message or email. I can stop anytime." |
    - Under the CTA, in `text-xs` `--ink-muted`: "Your free appetizer doesn't depend on the box above. [Privacy notice] [PH]". The reward never requires consent, and the UI must make that obvious.
@@ -198,7 +198,7 @@ From top to bottom on one scroll, with the form starting above the fold on a 390
   - Audience count 0: the warning "No one in this audience yet", while saving still works.
 
 ### 4.7 Settings (`/admin/settings`)
-- Restaurant name, slug (read-only with copy), logo upload (PNG/SVG, max 1 MB, preview; it's optional and the wordmark is the fallback), brand colour (a hex input + swatch + the contrast check from §2), reward text (headline + terms), and an offer **On/Off** Switch.
+- Restaurant name, slug (read-only with copy), logo upload (**v2, not in v1**: the text wordmark is used for now; when it comes back: PNG/SVG, max 1 MB, preview), brand colour (a hex input + swatch + the contrast check from §2), reward text (headline + terms), and an offer **On/Off** Switch.
 - Saving gives the toast "Saved". Errors show inline.
 
 ## 5. Components (shadcn)
@@ -244,9 +244,307 @@ Colours print as solid fills, so set `print-color-adjust: exact`.
 - **Repeat claim from another device** (no matching `deviceToken`): masked "Already claimed" card, `•••• N9`, never the full code. See §3.3. Status poll returns only unused/used/expired.
 - Another restaurant's code in Redeem shows the same "No reward with that code" (back end returns 404).
 
+## 8c. QA round 1 calls (2026-11-26)
+- Birthday error copy, one line at 390: **"Pick day and month, or neither"**. All field errors stay one line; reserve `min-h-5` under each field.
+- CTA above the fold on 390×844, without shrinking targets: header `h-14`→`h-12`, offer block `gap-6`→`gap-3`, H1 `text-4xl`→`text-3xl` (`leading-tight`) on <400px, form card `p-5`→`p-4` with `gap-4` between fields, and drop the subline under the H1 to one line ("Show the code to your waiter. 20 seconds."). Inputs stay `h-12`, CTA stays `h-14`, checkbox row stays 44px.
+- Campaign status badges always get an icon: Draft = `PencilLine`, Ready = `CheckCircle2`, Not sent = `PlugZap`.
+- Landing H1 and CTA use the restaurant's reward copy: H1 "{rewardTitle} on us" if it fits on 2 lines, otherwise just "{rewardTitle}"; CTA "Get my {rewardTitle lowercased}" fallback "Claim my reward".
+- 404 page: cream bg, H1 "Nothing here", body "This page doesn't exist. If you scanned a table card, ask your waiter.", no links to staff.
+
 ## 9. Open for Drini (non-blocking, placeholders for now)
 Placeholders still waiting on Drini:
 - product name;
 - the first restaurant's name, logo and colour;
 - the reward wording and expiry rule;
-- the privacy notice text and who writes it (legal, not design).
+- the privacy notice text and who writes it (legal, not design);
+- **which of the 5 themes (§10)** to keep, and whether each restaurant can tint it with its own brand colour;
+- the restaurant's own hero photo (the stock ones are [PH]);
+- **stamp card (§11):** how many stamps fill a card (5 is a [PH]) and what the full-card reward is.
+
+
+## 10. Redesign v1.1: photo hero + 5 themes (2026-11-26)
+Drini didn't like the v1 look. This section **overrides §2 tokens, type and shape** wherever they clash. Everything else (flows, states, copy, a11y) stays.
+
+### 10.1 Customer hero (`/r/:slug`)
+Layout, phone first (390×844):
+```
+┌ hero  h-[260px] sm:h-[340px]  relative overflow-hidden ┐
+│  <img> absolute inset-0 object-cover                    │
+│  overlay  bg-gradient-to-t from-black/80 via-black/55 to-black/25
+│  header h-12: wordmark, white, centred                  │
+│  …                                                      │
+│  eyebrow text-sm white/85 · H1 white (theme heading font)│
+│                                   photo credit 11px  ↘  │
+└─────────────────────────────────────────────────────────┘
+ form card  -mt-6 relative z-10  (card overlaps the photo by 24px)
+```
+- The header and the offer block (eyebrow, H1, the one-line subline) move **into** the hero, pinned to the bottom with `absolute inset-x-0 bottom-0 px-5 pb-10` (the `pb-10` leaves room for the card overlap). The subline is `text-white/85`.
+- **Overlay rule:** wherever text sits, the overlay is at least `black/55`. Worst case (white text over a pure-white pixel) is then 4.7:1. Don't lighten it per theme.
+- **Image:** `<img>` with `srcset="/hero/{theme}-800.webp 800w, /hero/{theme}-1600.webp 1600w" sizes="(min-width: 768px) 768px, 100vw" width="1600" height="1000"`, `fetchpriority="high"`, `decoding="async"`, **not lazy** (it's the LCP). The hero box has a fixed height, so there's no layout shift. Rustic's large file is `rustic-1280.webp` with a `1280w` descriptor. `alt=""`, because the photo is decorative and the H1 carries the meaning.
+- **Desktop:** the hero is full-bleed at the top, `h-[340px]`; content stays `max-w-md` centred, as in v1.
+- **Credit:** bottom-right inside the hero, just above the card overlap: `absolute right-2 bottom-7 py-1 text-[11px] text-white/70`. It reads "Photo: {name} / Pexels" and links to the photo page (`target="_blank" rel="noopener"`).
+- Every hero photo is a **[PH] stock placeholder** until the restaurant sends its own. Each is free under the Pexels licence, with no people in frame (checked).
+- Files (already cropped to 8:5 and compressed, total 21–68 KB on phone): `/workspace/restaurant-loyalty-design/hero/` on the shared computer. Copy them to `client/public/hero/`.
+
+| theme | photo | credit | page | phone / desktop |
+|---|---|---|---|---|
+| trattoria | spaghetti al pomodoro, wood table | Cristian Mihaila | https://www.pexels.com/photo/spaghetti-on-plate-11653569/ | 37 / 90 KB |
+| minimal | empty dining room, pendant lights | Wender Junior Souza Vieira | https://www.pexels.com/photo/empty-restaurant-interior-6429597/ | 21 / 72 KB |
+| luxe | plated dish on black stoneware | Rachel Claire | https://www.pexels.com/photo/gourmet-on-a-black-earthenware-5865244/ | 25 / 63 KB |
+| cafe | dessert + coffee by a sunny window | Amine Kübranur Çakıroğlu | https://www.pexels.com/photo/cozy-cafe-scene-with-dessert-and-coffee-by-window-38975923/ | 26 / 60 KB |
+| rustic | beamed dining room with a fireplace | Maria Orlova | https://www.pexels.com/photo/banquet-tables-in-restaurant-with-shiny-fireplace-4915622/ | 67 / 153 KB |
+
+- The reward screen (`/reward/:token`) and the staff app get **no** photo. They just pick up the theme.
+
+### 10.2 Theming mechanics
+- Every theme is a block of shadcn CSS variables on `html[data-theme="<id>"]`, in `client/src/styles/themes.css`. Switching sets one attribute, so it's instant, with no reload and no re-render.
+- **v1 token names are aliased** so nothing in §3–§4 needs re-speccing: `--brand: var(--primary)`, `--brand-fg: var(--primary-foreground)`, `--bg: var(--background)`, `--surface: var(--card)`, `--ink: var(--foreground)`, `--ink-muted: var(--muted-foreground)`, `--line: var(--border)`, `--gold: var(--ticket)`.
+- New variables beyond stock shadcn: `--ticket` / `--ticket-foreground` (reward-ticket band), `--success`, `--warning`, `--font-heading`, `--font-body`, `--btn-radius`, `--btn-case`, `--btn-tracking`, `--btn-shadow`.
+- Tailwind: map `fontFamily.heading = var(--font-heading)` and `fontFamily.sans = var(--font-body)`. Radius comes from `--radius`: `rounded-lg = var(--radius)`, `md = calc(var(--radius) - 2px)`, `sm = calc(var(--radius) - 4px)`, as stock shadcn does. Cards use `rounded-[calc(var(--radius)+4px)]`.
+- **Buttons:** the shadcn `Button` default variant reads `rounded-[var(--btn-radius)] [text-transform:var(--btn-case)] tracking-[var(--btn-tracking)] shadow-[var(--btn-shadow)]`. One component, five looks, no per-theme JSX.
+- **Per-restaurant brand colour:** while the demo switcher is on, the **theme wins** and `data-restaurant` overrides are ignored, so Drini compares themes rather than the pizzeria's green. Whether restaurants get to tint the picked theme is an open question in §9.
+- **Reward code** stays JetBrains Mono in every theme, because it has to read clearly.
+- **Fonts:** all from @fontsource (versions checked as `5.3.0`), self-hosted, latin + latin-ext only, at most 3 weights per theme. Each theme's `@fontsource` imports live in its own `themes/<id>.fonts.css`, loaded with `import()` when that theme is applied, so the landing page only downloads the active theme's fonts. The landing JS budget (under 100 KB gzipped) is unchanged, and the font budget per theme is at most 80 KB. Fallback stacks: `ui-serif, Georgia, serif` for serifs and `ui-sans-serif, system-ui, sans-serif` for sans.
+
+### 10.3 The five themes
+Contrast was checked by script: every text/background pair below is at least 4.5:1, and the lowest is cafe's primary text on its background at 4.92.
+
+**1. Trattoria** (`trattoria`, **default**): warm, family Italian. Tomato, basil and cream.
+- Fonts: **DM Serif Display** 400 (headings), **DM Sans** 400/600 (body).
+- Radius: `--radius: 0.75rem`.
+- Button: solid tomato, `--btn-radius: 0.75rem`, normal case, `font-semibold`; on hover `brightness-95`.
+- Signature: H1 in the serif at `text-4xl` (`text-3xl` below 400px); the ticket band is basil green.
+
+**2. Minimal** (`minimal`): Scandinavian modern. Black, white and one blue.
+- Fonts: **Manrope** 400/600/800 (one family for everything; headings at 800 with `tracking-tight`).
+- Radius: `--radius: 0.25rem`.
+- Button: black, square-ish `--btn-radius: 0.25rem`, normal case, with a trailing `ArrowRight` icon (`size-4`); on hover `bg-neutral-800`, and the arrow does `translate-x-0.5`.
+- Signature: no shadows anywhere (`--btn-shadow: none`, cards get `border` only); the ticket band is electric blue.
+
+**3. Dark luxe** (`luxe`): fine dining at night. Near-black and champagne gold.
+- Fonts: **Cormorant Garamond** 600 (headings, one size up: H1 `text-5xl`, `text-4xl` below 400px), **Jost** 400/500 (body).
+- Radius: `--radius: 0.125rem`.
+- Button: solid gold with dark text, `--btn-radius: 0.125rem`, `--btn-case: uppercase`, `--btn-tracking: 0.2em`, `text-sm font-medium`; the secondary button is a gold outline. On hover, the solid button gets a gold `ring-1 ring-offset-2 ring-offset-background`.
+- Signature: the only dark theme (the staff app too); 1px gold hairlines (`border-primary/30`) instead of shadows.
+
+**4. Bright cafe** (`cafe`): brunch spot. Butter yellow, burnt orange and teal.
+- Fonts: **Fredoka** 600 (headings), **Nunito** 400/700 (body).
+- Radius: `--radius: 1.25rem`.
+- Button: `--btn-radius: 9999px` (pill), burnt orange, chunky press shadow `--btn-shadow: 0 4px 0 #9A3412`; on `active:` it does `translate-y-1 shadow-none`.
+- Signature: the softest theme; badges are pills in `secondary` (butter yellow); the ticket band is teal.
+
+**5. Rustic bistro** (`rustic`): farmhouse/bistro. Kraft paper, olive and rust.
+- Fonts: **Bitter** 600/700 (slab headings), **Karla** 400/600 (body).
+- Radius: `--radius: 0.5rem`.
+- Button: solid olive, `--btn-radius: 0.375rem`, normal case, with an inset hairline `--btn-shadow: inset 0 0 0 1px rgb(255 255 255 / .18), 0 1px 0 rgb(0 0 0 / .15)`, which looks stamped.
+- Signature: cards on `--card` paper with `border-dashed` dividers (this matches the ticket's perforation); the ticket band is rust.
+
+Palette (hex; shadcn names, so drop these straight into `themes.css`; front end converts them to HSL if the config uses `hsl(var(--x))`):
+
+| var | trattoria | minimal | luxe | cafe | rustic |
+|---|---|---|---|---|---|
+| `--background` | `#FBF6EC` | `#FFFFFF` | `#0E0D0B` | `#FFF9E8` | `#F1E9DA` |
+| `--foreground` | `#2A1A12` | `#0A0A0A` | `#F3EDE2` | `#2B2118` | `#2E2A22` |
+| `--card` | `#FFFFFF` | `#FFFFFF` | `#181613` | `#FFFFFF` | `#FAF5EC` |
+| `--card-foreground` | `#2A1A12` | `#0A0A0A` | `#F3EDE2` | `#2B2118` | `#2E2A22` |
+| `--popover` | `#FFFFFF` | `#FFFFFF` | `#181613` | `#FFFFFF` | `#FAF5EC` |
+| `--primary` | `#A4261C` | `#0A0A0A` | `#C9A45C` | `#C2410C` | `#4A5D3A` |
+| `--primary-foreground` | `#FFFFFF` | `#FFFFFF` | `#0E0D0B` | `#FFFFFF` | `#FFFFFF` |
+| `--secondary` | `#E6EEDD` | `#F4F4F5` | `#24211C` | `#FDE68A` | `#E3D5BC` |
+| `--secondary-foreground` | `#2F4A22` | `#0A0A0A` | `#F3EDE2` | `#422006` | `#3B2F20` |
+| `--muted` | `#F3EBDC` | `#F4F4F5` | `#1F1C18` | `#FDF2D0` | `#E9DFCC` |
+| `--muted-foreground` | `#6A5646` | `#5F5F66` | `#A79F92` | `#6B5A3E` | `#5E5340` |
+| `--accent` | `#F3EBDC` | `#F4F4F5` | `#24211C` | `#FDF2D0` | `#E9DFCC` |
+| `--border` / `--input` | `#E6D9C3` | `#E4E4E7` | `#2E2A24` | `#F1E2B8` | `#D6C7AA` |
+| `--ring` | `#A4261C` | `#1D4ED8` | `#C9A45C` | `#C2410C` | `#4A5D3A` |
+| `--ticket` | `#3E6B2F` | `#1D4ED8` | `#C9A45C` | `#0F766E` | `#9C3D1F` |
+| `--ticket-foreground` | `#FFFFFF` | `#FFFFFF` | `#0E0D0B` | `#FFFFFF` | `#FFFFFF` |
+| `--destructive` | `#B42318` | `#B42318` | `#F87171` | `#B42318` | `#A3261A` |
+| `--success` | `#1E7A46` | `#15803D` | `#4ADE80` | `#15803D` | `#2F6B3A` |
+| `--warning` | `#B45309` | `#B45309` | `#FBBF24` | `#B45309` | `#B45309` |
+
+(`--accent` is shadcn's hover/highlight surface, not the ticket colour, so it's deliberately quiet.) Text on `--destructive` in luxe is `#0E0D0B`.
+
+The v1 "staff = stone + ink primary" rule is dropped: the staff app uses the same theme as the customer side, so Drini sees the whole app in one look. The ticket band text uses `--ticket-foreground`.
+
+### 10.4 Demo theme switcher (temporary, remove after Drini picks)
+- Shown only when `import.meta.env.VITE_THEME_DEMO === "true"` **or** the URL has `?themes=1` (so it works on his phone against a plain build). It's never shown otherwise.
+- `ThemeSwitcher.tsx`, mounted once at the app root, so it covers the customer pages, the reward page and the staff app.
+- **Collapsed:** a floating pill `fixed bottom-4 right-4 z-50` (staff phone: `bottom-20`, above the tabs) with `h-11 px-4 rounded-full bg-black/80 text-white text-sm backdrop-blur shadow-lg`. It shows a `Palette` icon and the current theme name, plus a small "DEMO" tag in `text-[10px] opacity-70`.
+- **Open:** a Radix Popover (`side="top" align="end"`, `w-64`, forced neutral styling, `bg-white text-neutral-900 rounded-xl`, so it looks the same in every theme). It holds a RadioGroup of 5 rows, `h-11` each: three colour dots (background, primary, ticket), the theme name, and a check on the active one. It closes on pick.
+- On pick: set `document.documentElement.dataset.theme`, load that theme's font CSS, swap the hero `src`, and save to `localStorage["rl-theme-demo"]`. `?theme=<id>` in the URL wins on load, so Drini can send himself one link per theme.
+- To stop the theme flashing on load, a tiny inline script in `index.html` reads localStorage and `?theme` and sets `data-theme` before paint.
+- Keyboard: Tab to the pill, Enter opens, arrows move, Enter picks, Esc closes. The pill has `aria-label="Theme demo: {name}. Change theme"`.
+- **Removal checklist (once a theme is picked):** delete `ThemeSwitcher.tsx` and the inline script's localStorage/`?theme` bits, hard-set `data-theme="<picked>"` in `index.html`, delete the other 4 theme blocks, font files and hero images, and drop `VITE_THEME_DEMO`.
+
+### 10.5 For qa / seo
+- Each theme × each screen: there's no text under 4.5:1 (the table above is the source of truth). The focus ring is visible on all five, and luxe especially should get a check.
+- The hero adds an image as LCP on landing. Target phone LCP ≤ 2.5 s and CLS ≤ 0.02 (the fixed-height box, plus `font-display: swap` with metric-matched fallbacks if the swap shift grows).
+- The switcher must not appear in a build without the flag or `?themes=1`.
+
+### 10.6 Build calls approved (PR #3, 2531bb9)
+- The phone hero is `h-[234px]`, not 260px, so the CTA stays above the fold at 390×844.
+- The overlay stays at least `black/55` at the top as well (the eyebrow was 3.8:1).
+- The photo credit sits at `bottom-6`.
+- The luxe CTA uses `tracking-[0.08em]` below `sm`, so it fits on one line, and `0.2em` from `sm` up.
+
+### 10.7 QA PR #3 fixes (design calls)
+- **L2, hero text:** the eyebrow is solid `text-white`. The scrim behind the text block is at least `black/65` in every theme, built as `from-black/85 via-black/70`, held at /70 up top so the wordmark clears too (worst case is 8.54:1, PR #3 37a3758). No per-theme tweaks, and no `text-shadow` used as the fix.
+- **`--input`** is now separate from `--border`, so input outlines reach at least 3:1 against the card: trattoria `#9C8A76`, minimal `#8A8A93`, luxe `#6E6656`, cafe `#A08A5C`, rustic `#8C7A5C`. `--border` stays light for dividers.
+- **B5:** `?theme` is kept per tab only. The brand tint drops only while the pill is showing.
+
+
+## 11. Staff phone lookup + stamp (2026-12-02)
+Drini's call: older customers don't use the QR. They say their phone number at the counter, staff finds them and adds a stamp. **No printable QR card.** The customer QR/sign-up flow is unchanged.
+
+**Heads-up, new concept:** v1 has no stamps (one welcome reward per person). This spec adds a simple **stamp card per customer**: `stampsRequired` stamps (default **5 [PH]**) fill the card, then staff gives the full-card reward and the card restarts at 0. The welcome reward from the QR flow is separate and untouched.
+
+### 11.1 Where it lives
+- New staff page **`/admin/stamps`**, tab label **"Stamp"** (icon `Stamp`), placed **first** in the phone tab bar and the desktop sidebar, since it's the busiest counter job: Stamp · Redeem · Contacts · Campaigns · QR card. At 390px that's 5 tabs of about 78px with `text-xs` labels, which fits. The staff landing route after login becomes `/admin/stamps`.
+- Both **owner and waiter** can use it. Waiters can't edit the stamp settings.
+
+### 11.2 Layout (phone first, one hand, busy counter)
+```
+ H1 "Add a stamp"                       (text-2xl)
+ "Type the customer's phone number."   (--ink-muted)
+ ┌──────────────────────────────────┐
+ │ +355 ▾ │  69 123 4567            │  h-16, text-2xl, tel
+ └──────────────────────────────────┘
+ ┌ result card (appears under the input) ─────────┐
+ │  Elira K.                       text-3xl bold   │
+ │  +355 69 123 4567               --ink-muted     │
+ │  ○ ● ● ● ○    3 of 5 stamps               │
+ │  [        Add stamp        ]    h-16, full width│
+ └────────────────────────────────────────────────┘
+```
+- **Phone input:** `h-16 text-2xl` (24px, so iOS doesn't zoom), `inputmode="tel"` `autocomplete="off"`, autofocus on load and after every reset. A country Select on the left defaults to 🇦🇱 +355. A leading `0` is accepted (`069…` is read as `+35569…`). Spaces, dashes and brackets are allowed. A clear `X` button sits inside the field (`size-11`).
+- **When it searches:** automatically once the number is a plausible full number, 300ms after the last keystroke, and also on the keyboard's Go/Enter. **No partial matching and no list of guesses:** staff only ever see a customer if the whole number was typed. This protects customer privacy and keeps the screen simple.
+- **Skeleton while loading:** a card-shaped skeleton `h-48`, so nothing jumps.
+
+### 11.3 Result card: found (`data-testid="stamp-card"`)
+- **Name** `text-3xl font-heading`, phone under it in `--ink-muted` (so staff can confirm they have the right person).
+- **Stamp grid:** one circle per stamp, `size-12` (48px), in one row for 5 stamps; for more than 5 it wraps in rows of 5. Filled: `bg-primary text-primary-foreground` with a `Check` icon. Empty: `border-2 border-dashed border-input`. The **next** empty one has a `ring-2 ring-ring` and a slow pulse (disabled for reduced motion). Under it, `text-lg font-semibold`: "3 of 5 stamps".
+- **Primary button** "Add stamp", `h-16 w-full text-xl`, using the theme's button style. It's the biggest thing on screen, with the same position every time, so it can be hit without looking.
+- **Welcome reward row** (only if they signed up through the QR and never used it): a quiet row under the button, "Welcome reward: {rewardTitle} · not used yet" with a secondary `Mark as used` button `h-11`. This reuses the existing redeem endpoint, and the row is hidden if it's used, expired or doesn't exist.
+- Contact details stay out of this screen (no email, birthday or consent shown). Staff only need name and phone.
+
+### 11.4 After tapping "Add stamp"
+1. **Optimistic:** the next circle fills straight away with a quick scale-in (150ms), `navigator.vibrate?.(30)`, the button turns `bg-success` with "Stamp added ✓" and is disabled (also blocks a double tap), and the count updates to "4 of 5".
+2. A confirmation inside the card: "Added by {staff name}, just now".
+3. After **8 seconds** the screen resets by itself (input cleared, focus back in the input), ready for the next customer. Typing or tapping the card cancels the auto-reset.
+   - **Undo** (decided by dev manager): a slim strip "Last stamp: Elira K. · 4 of 5 · `Undo`" (`h-11` button) stays under the input for **60 seconds** after the stamp. A waiter can undo **their own** last stamp inside those 60 seconds, and an owner can undo any stamp at any time (from the same strip, or from the contact in Contacts). Anyone else gets "Only the person who added it, or an owner, can undo this." The server says no with a 403, and every undo is audit-logged.
+4. **Cooldown state** (replaces my earlier "add another?" prompt): the server blocks a second stamp for the same customer for **60 seconds**. Looking the customer up or tapping again inside that window shows the card with the button **disabled**: `bg-muted text-muted-foreground`, label "Stamped just now ✓", and under it `text-sm` "Next stamp in 0:42" (a live countdown that re-enables the button at 0). No error colour, no override: it isn't a mistake, it's a double-tap guard. A 409 from the server (another device stamped first) lands in the same state, using the server's retry time and "by {staff name}" in the line.
+5. **Server error or offline:** the optimistic circle is rolled back and the card shows an Alert (AlertCircle): "Couldn't add the stamp. Check the connection and try again." with a `Try again` button. Never leave the staff member guessing if a stamp was saved.
+
+### 11.5 Full card
+- When the stamp that was just added makes the card full, show the **full-card state** instead of the auto-reset: the `--ticket` colour band with the text "Card full · {rewardTitle} on us" [PH reward], all 5 circles filled, and a primary button **"Give reward & start new card"** (`h-16`). Tapping it logs the reward as given and the grid resets to 0 of 5, with a "Reward given ✓" confirmation, then the 8-second reset.
+- If staff look the customer up later and the card is still full (they didn't give it), they land in the same full-card state. A full card **can't take another stamp** until the reward is given.
+- "Give reward" has the same 60-second Undo.
+
+### 11.6 Not found
+- A neutral card (`border-dashed`): "No customer with +355 69 123 4567" and a short form: **Name** (required, `h-14`) and a button **"Add customer & first stamp"** (`h-16`). The phone is prefilled and read-only (a `Change` link refocuses the input).
+- The customer created this way has **no email, birthday or marketing consent**: consent is `false`, never ticked by staff on someone's behalf. A small `text-xs` note says "They can add details later by scanning the QR."
+- Added by staff is recorded with the staff user, the same as stamps.
+- If the number is later used to claim through the QR, it matches this customer (the existing phone matching rule), so no duplicates.
+
+### 11.7 Other states
+| state | what shows |
+|---|---|
+| empty (nothing typed) | the input and a hint under it: "Type the number the customer says. Works with or without the 0 at the start." |
+| too short | nothing searches yet; no error until blur or Enter, then "Check the number" with an AlertCircle |
+| invalid number | "That doesn't look like a phone number" |
+| rate-limited | "Too many searches, wait a minute." |
+| restaurant inactive | the staff area is unchanged from v1, so this shouldn't happen |
+| stamps not set up | a settings default of 5 applies, so this isn't a real state |
+
+### 11.8 Settings (owner only, small)
+- In `/admin/settings`, a "Stamp card" group: **Stamps per card** (number Input, 3–20, default 5 [PH]) and **Full-card reward** (text, default "Free dessert [PH]", 1–60). Changing the number applies to the next stamp and never removes stamps already given: customers with more stamps than the new number are treated as full.
+
+### 11.9 Accessibility and testing hooks
+- The result card is `role="status"` `aria-live="polite"`: it announces "Elira K., 3 of 5 stamps". The stamp circles are `aria-hidden`, and the text count carries the meaning.
+- Every tap target is at least 44px. The main button is 64px. Success and error never rely on colour alone (icon and words).
+- Test ids: `stamp-phone`, `stamp-card`, `stamp-add`, `stamp-undo`, `stamp-full`, `stamp-give-reward`, `stamp-not-found`, `stamp-new-name`, `stamp-add-new`, `stamp-cooldown`.
+- The page is staff-only, so `noindex` and the login guard already apply. It uses the active theme variables only (no new tokens). Stamps are filled with `--primary`, and the full-card band with `--ticket` / `--ticket-foreground`.
+
+### 11.10 Agreed with back end (2026-12-02)
+- Lookup: `GET /api/contacts/by-phone?phone=` returns one match or 404. The response has `stampCount`, `stampsNeeded` (5 [PH]) and `rewardReady`. Cooldown 60 s per contact. Undo: a waiter can undo their own last stamp within 60 s, an owner any time; audit-logged. "Reward ready" is a staff tap on **Give reward & start new card**, which resets the count and is logged. Both N and that flow are [PH] until Drini answers.
+
+### 11.11 Wish list that fed the above
+- A per-customer stamp count and a stamp log (who, when), a lookup by normalised phone for this restaurant, add and undo stamp (undo: own stamp within 60 s, or owner any time), give card reward (resets the count, logged), create customer by staff (name + phone, consent `false`), and `stampsRequired` plus the reward title in settings.
+- The lookup response needs: name, phone, stamp count, `stampsRequired`, the last stamp's time and staff name (for the duplicate guard), and the welcome reward status. **Exact match only**, with rate limiting.
+
+### 11.12 Build calls approved (PR #6, 38d7dc0)
+- A fixed `+355` prefix instead of a country Select (customers are local; an international number can still be typed with `+` or `00`).
+- No undo for "Give reward" (the API has none). Staff can undo their own stamp from the strip or from the card.
+- A screen-reader-only live region announces the stamp count.
+- The cooldown button keeps its muted fill and gets a 2px border (6.3–6.9:1 on the card) so it reads as disabled but still visible. The redeem-by-phone screen shows "None yet. Added at the counter, no QR sign-up." for a customer with no reward. The tab bar has safe-area bottom padding and the full-card band is balanced.
+
+## 12. Google Wallet stamp card (2026-12-05)
+Drini approved a Google Wallet loyalty pass. Apple Wallet comes later. Phone lookup (§11) stays exactly as it is; the pass is an extra way in.
+Assets (all placeholders except the stamp art) are in `/workspace/restaurant-loyalty-design/wallet/`. Front end copies them to `client/public/wallet/`. The mockup is `pass-mock-trattoria-3of5.png`; it's approximate, since Google draws the real pass.
+Rules from Google's [loyalty brand guidelines](https://developers.google.com/wallet/retail/loyalty-cards/resources/brand-guidelines): logo min 660×660 px, masked to a circle with a 15% margin, never pre-masked; hero is a PNG, about 1032×812, transparent so the pass colour shows through, and no text in it; field labels under 20 characters and field values under 15; title case labels; avoid neon colours.
+
+### 12.1 Pass layout (one `loyaltyClass` per restaurant, one `loyaltyObject` per customer card)
+| where | field | value |
+|---|---|---|
+| class | `issuerName` | restaurant name, e.g. "Demo Bistro" [PH] |
+| class | `programName` | "Stamp Card" |
+| class | `programLogo` | restaurant logo. There is no logo upload yet, so use the monogram placeholder `logo-PH-{theme}.png` (660×660, first letter in DM Serif Display on the pass colour) [PH] |
+| class | `hexBackgroundColor` | from the restaurant's saved theme (see 12.2), never from the demo switcher |
+| class | `textModulesData` | header "How It Works", body "One stamp per visit. {N} stamps = {rewardTitle}." |
+| object | `accountName` | customer name |
+| object | `loyaltyPoints` | label "Stamps", `balance.string` "3 / 5" |
+| object | `textModulesData` | header "Reward", body "{rewardTitle} at {N} stamps". When the card is full: header "Reward Ready", body "Show this card to staff for your {rewardTitle}." (The reward title can be 60 characters long, so it goes in a text module, not a field.) |
+| object | `barcode` | `QR_CODE`, value = an **opaque random card token** (not the contact id, not the phone), no `alternateText` |
+| object | `heroImage` | stamp art `stamps-{theme}-5-{count}.png` (white filled circles with a check, faint rings for empty; luxe uses gold). Only exists for N = 5. For any other N, leave out the hero; the "3 / 5" field still carries it |
+| object | `state` | `ACTIVE` |
+- Leave out `accountId`, the phone, email and birthday. Nothing personal goes on the pass except the name.
+- **Updates:** patch the object on stamp, undo, and give reward + new card (count, hero, reward module). On the stamp that fills the card, add one message as a notification: title "Your Reward Is Ready" (20 characters), body "Show your card for {rewardTitle}." Don't notify on ordinary stamps or undo, so it doesn't spam them.
+- Theme change by the owner: patch the class colour, and the objects' hero art.
+
+### 12.2 Pass colour per theme
+| theme | `hexBackgroundColor` | stamp art |
+|---|---|---|
+| trattoria | `#A4261C` | white |
+| minimal | `#1A1A1A` (Google's recommended dark grey, softer than `#0A0A0A`) | white |
+| luxe | `#181613` | gold `#C9A45C` |
+| cafe | `#C2410C` | white |
+| rustic | `#4A5D3A` | white |
+Google picks the text colour itself; all five are dark enough for white text.
+
+### 12.3 "Add to Google Wallet" on the reward screen (§3.2, `/r/:slug/reward/:token`)
+- Position: right under the ticket card, above "Keep this page open…". `mt-6`, centred, with at least 8dp of clear space on every side.
+- Use **Google's official button asset** (SVG, from the brand guidelines page), unaltered: no recolouring, no radius change, no custom text. It renders as a link to the signed save URL. Height `h-14` (56px; Google's minimum is 48dp). Use the English asset unless Google ships an Albanian one. Google ships only the black badge, so it's black on every theme. On luxe (near-black page) put it on a light plate behind it, `inline-flex rounded-xl bg-[#F3EDE2] p-2` (8px clear space), and leave the badge itself untouched.
+- Under it, `text-sm text-muted-foreground`: "Your stamp card updates by itself when staff add a stamp."
+- It shows on every reward state (active, redeemed, expired), because the stamp card is separate from the welcome reward.
+- **Hidden** when: the device is iOS (Apple Wallet comes later), or the save-link request fails or Wallet isn't configured (mocks, no issuer yet). Hide it quietly, with no error. The reward screen must never wait on it: load the link after the ticket renders, and keep the slot height fixed (`min-h-14`) so nothing shifts.
+- **Not on §3.3** (already claimed, other device). Only the device that proved ownership gets the card, so a phone number alone can't fetch someone's name or card.
+- Customers that staff added (no QR sign-up) get no pass in this version. They can get one later by scanning the QR, which matches them by phone.
+- Test id: `wallet-add`.
+
+### 12.4 Stamp screen: scan option (`/admin/stamps`)
+Yes, the stamp screen gets a scan option, because scanning beats typing at a busy counter. It's an exception to "no camera in v1", for staff only.
+- A **Scan card** button sits to the right of the phone input: `size-16` (64px, the same height as the input), `variant="outline"`, with a `ScanLine` icon and `aria-label="Scan Google Wallet card"`. Hide it if the browser has no camera API.
+- Tapping it opens a full-screen Dialog: a live camera view, a 240px rounded square guide, the caption "Point at the QR on the customer's Google Wallet card", and a `Cancel` button (`h-14`) at the bottom. Use the back camera.
+- On a read: `navigator.vibrate?.(30)`, the dialog closes, and the **same result card as a phone lookup** shows (§11.3 onward: add stamp, cooldown, full card, undo all work the same). The phone line stays under the name so staff can confirm it's the right person.
+- States:
+  | state | what shows |
+  |---|---|
+  | camera permission asked | the browser's own prompt over the dialog |
+  | permission denied | inside the dialog: "Camera is blocked. Allow it in the browser settings, or type the phone." with a `Type phone instead` button that closes it and focuses the input |
+  | token unknown or from another restaurant | dialog closes, neutral card: "That card isn't one of ours." No customer data |
+  | table QR scanned by mistake (a `/r/:slug` URL) | stays open, toast: "That's the table QR. Scan the customer's Wallet card." |
+  | offline or server error | same Alert as §11.4 step 5 |
+- Decoding: the native `BarcodeDetector` where it exists, otherwise a lazy-loaded fallback. It's staff-only, so it stays out of the landing bundle.
+- Test ids: `stamp-scan`, `stamp-scan-dialog`, `stamp-scan-denied`, `stamp-scan-unknown`.
+
+### 12.4b Build call (back end `2875bea`, 2026-12-05)
+- The theme isn't stored in the db, so the pass uses the restaurant's `brand_color` and the fixed logo `/wallet/logo.png`. That's fine for v1; a `theme` column is Drini's call.
+- The stamp art doesn't need the theme: use the neutral set `stamps-5-{count}.png` (white circles, the check cut out so the pass colour shows through) as `object.heroImage` when N = 5, with no hero otherwise.
+- Dev manager's call: the logo path is generic, `/wallet/logo.png`. For demo-bistro it's a white "D" monogram on its `brand_color` `#B83A22` (5.73:1 with white) [PH]. Dev manager then confirmed the neutral `stamps-5-{count}.png` hero when N = 5, plus the contrast fallback.
+- `brand_color` must keep white text readable (at least 4.5:1 with white). Otherwise fall back to `#1A1A1A`.
+
+### 12.5 Open for Drini
+- The restaurant's real logo (the monogram is [PH]), and whether to add a logo upload to settings.
+- Stamp N is still 5 [PH]. The stamp art only exists for 5; if Drini picks another number, I'll draw that set.
+- Google Wallet issuer account and service account key (back end requests these).

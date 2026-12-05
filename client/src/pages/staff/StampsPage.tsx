@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { AlertCircleIcon, XIcon } from "lucide-react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { AlertCircleIcon, ScanLineIcon, XIcon } from "lucide-react";
 import { toast } from "sonner";
 import { FoundCard, NotFoundCard, UndoStrip, type FoundView } from "@/components/staff/StampCards";
 import { PageHeader } from "@/components/staff/PageHeader";
@@ -15,6 +15,9 @@ import { stampApi } from "@/lib/stamp-api";
 import { cooldownDeadline, cooldownFromError } from "@/lib/stamp-cooldown";
 import { formatE164, hasInvalidChars, isAutoSearchReady, isSubmittable, phoneKey } from "@/lib/stamp-phone";
 
+// Camera + QR decoder: loaded only when staff tap "Scan card" (never part of the landing route).
+const ScanDialog = lazy(() => import("@/components/staff/ScanDialog"));
+
 const RESET_MS = 8000; // §11.4: clear the screen for the next customer
 const UNDO_MS = 60_000; // §11.4: Undo strip lifetime
 const SEARCH_DEBOUNCE_MS = 300;
@@ -26,7 +29,8 @@ type View =
   | { kind: "loading" }
   | ({ kind: "found" } & FoundView)
   | { kind: "notFound"; rawPhone: string; label: string; pending: boolean; error: string | null }
-  | { kind: "error"; message: string; retry: boolean };
+  | { kind: "unknownCard" }
+  | { kind: "error"; message: string; retry: boolean; scan?: boolean };
 
 type UndoInfo = { contactId: string; name: string; count: number; total: number; until: number };
 
@@ -57,6 +61,8 @@ export default function StampsPage() {
   const [undo, setUndo] = useState<UndoInfo | null>(null);
   const [undoPending, setUndoPending] = useState(false);
   const [announce, setAnnounce] = useState("");
+  const [scanOpen, setScanOpen] = useState(false);
+  const canScan = typeof window !== "undefined" && (!window.isSecureContext || Boolean(navigator.mediaDevices?.getUserMedia));
 
   const inputRef = useRef<HTMLInputElement>(null);
   const lastKey = useRef("");
@@ -155,6 +161,58 @@ export default function StampsPage() {
     },
     [show],
   );
+
+  /** A pass QR was read: same result card as a phone lookup (DESIGN.md §12.4). */
+  const lookupPass = useCallback(
+    async (code: string) => {
+      const token = getStaffToken();
+      if (!token) return;
+      controller.current?.abort();
+      const ctl = new AbortController();
+      controller.current = ctl;
+      lastKey.current = "";
+      setPhone("");
+      setFieldError(null);
+      setResetAt(null);
+      setView({ kind: "loading" });
+      try {
+        const data = await stampApi.lookupByPass(token, code, ctl.signal);
+        if (ctl.signal.aborted) return;
+        show(foundFrom(data));
+      } catch (error) {
+        if (ctl.signal.aborted || (error as Error).name === "AbortError") return;
+        if (error instanceof ApiError && (error.code === "NOT_FOUND" || error.code === "VALIDATION_ERROR")) {
+          setView({ kind: "unknownCard" });
+          setAnnounce("That card isn't one of ours.");
+        } else if (error instanceof ApiError && error.code === "RATE_LIMITED") {
+          pausedUntil.current = Date.now() + RATE_LIMIT_PAUSE_MS;
+          setView({ kind: "error", message: "Too many scans, wait a minute.", retry: false });
+        } else {
+          setView({
+            kind: "error",
+            message: error instanceof ApiError ? error.message : "Couldn't look up the card. Try again.",
+            retry: true,
+            scan: true,
+          });
+        }
+      }
+    },
+    [show],
+  );
+
+  function openScanner() {
+    if (Date.now() < pausedUntil.current) {
+      setFieldError("Too many searches, wait a minute.");
+      return;
+    }
+    setResetAt(null);
+    setScanOpen(true);
+  }
+
+  function typePhoneInstead() {
+    setScanOpen(false);
+    window.setTimeout(() => inputRef.current?.focus(), 0);
+  }
 
   // Auto-search 300 ms after the last keystroke, only on a full number.
   useEffect(() => {
@@ -347,7 +405,8 @@ export default function StampsPage() {
         <Label htmlFor="stamp-phone" className="sr-only">
           Customer phone number
         </Label>
-        <div className="relative">
+        <div className="flex items-start gap-2">
+        <div className="relative min-w-0 flex-1">
           {showPrefix ? (
             <span
               aria-hidden
@@ -388,6 +447,19 @@ export default function StampsPage() {
               <XIcon className="size-5" aria-hidden />
             </button>
           ) : null}
+        </div>
+        {canScan ? (
+          <Button
+            type="button"
+            variant="outline"
+            data-testid="stamp-scan"
+            aria-label="Scan Google Wallet card"
+            className="size-16 shrink-0 rounded-xl border-2 border-input bg-card"
+            onClick={openScanner}
+          >
+            <ScanLineIcon className="size-7" aria-hidden />
+          </Button>
+        ) : null}
         </div>
         <p
           id="stamp-phone-help"
@@ -436,18 +508,61 @@ export default function StampsPage() {
               inputRef.current?.select();
             }}
           />
+        ) : view.kind === "unknownCard" ? (
+          <div
+            data-testid="stamp-scan-unknown"
+            role="status"
+            className="rounded-2xl border-2 border-dashed border-border bg-card p-4"
+          >
+            <h2 className="font-heading text-xl font-bold text-ink">That card isn't one of ours.</h2>
+            <p className="mt-1 text-ink-muted">Scan again, or type the customer's phone number.</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Button type="button" className="h-12 rounded-xl" onClick={openScanner}>
+                Scan again
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="h-12 rounded-xl"
+                onClick={() => {
+                  setView({ kind: "idle" });
+                  inputRef.current?.focus();
+                }}
+              >
+                Type phone instead
+              </Button>
+            </div>
+          </div>
         ) : view.kind === "error" ? (
           <Alert variant="destructive">
             <AlertCircleIcon aria-hidden />
             <AlertDescription>
               <p>{view.message}</p>
-              <Button type="button" variant="outline" className="mt-2 h-11 rounded-xl" onClick={() => void lookup(phone, { force: true })}>
-                Try again
+{view.retry ? (
+              <Button type="button" variant="outline" className="mt-2 h-11 rounded-xl" onClick={() => (view.scan ? openScanner() : void lookup(phone, { force: true }))}>
+                {view.scan ? "Scan again" : "Try again"}
               </Button>
+) : null}
             </AlertDescription>
           </Alert>
         ) : null}
       </div>
+
+      {scanOpen ? (
+        <Suspense fallback={null}>
+          <ScanDialog
+            onCode={(code) => {
+              setScanOpen(false);
+              void lookupPass(code);
+            }}
+            onCancel={() => {
+              setScanOpen(false);
+              window.setTimeout(() => inputRef.current?.focus(), 0);
+            }}
+            onTypePhone={typePhoneInstead}
+          />
+        </Suspense>
+      ) : null}
 
       <div role="status" aria-live="polite" className="sr-only" data-testid="stamp-status">
         {announce}
