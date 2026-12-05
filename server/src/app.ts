@@ -12,6 +12,9 @@ import { createPublicRouter } from './routes/public.js';
 import { createQrRouter } from './routes/qr.js';
 import { createRestaurantRouter } from './routes/restaurant.js';
 import { createRewardsRouter } from './routes/rewards.js';
+import { createWalletPublicRouter } from './routes/wallet.js';
+import { WalletService } from './services/wallet/service.js';
+import type { WalletRuntime } from './services/wallet/runtime.js';
 import { AppError, sendError } from './utils/errors.js';
 
 export interface CreateAppOptions {
@@ -22,6 +25,8 @@ export interface CreateAppOptions {
   messageProvider?: MessageProvider;
   clock?: () => Date;
   disableRateLimit?: boolean;
+  /** Google Wallet runtime (real or mock). Omit/null = wallet disabled (save-link returns 503). */
+  wallet?: WalletRuntime | null;
 }
 
 export function createApp(options: CreateAppOptions) {
@@ -33,6 +38,7 @@ export function createApp(options: CreateAppOptions) {
     messageProvider = new LogOnlyMessageProvider(),
     clock = () => new Date(),
     disableRateLimit = false,
+    wallet: walletRuntime = null,
   } = options;
 
   const app = express();
@@ -60,17 +66,19 @@ export function createApp(options: CreateAppOptions) {
 
   const limiters = createRateLimiters(disableRateLimit);
   const requireStaffAuth = createRequireStaffAuth(jwtSecret);
+  const wallet = new WalletService(pool, walletRuntime, clock);
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true });
   });
 
   app.use('/api/public', createPublicRouter(pool, limiters, clock));
+  app.use('/api/public', createWalletPublicRouter(wallet, limiters));
   app.use('/api/auth', createAuthRouter(pool, jwtSecret, requireStaffAuth, limiters));
-  app.use('/api/contacts', createContactsRouter(pool, requireStaffAuth, limiters, clock));
+  app.use('/api/contacts', createContactsRouter(pool, requireStaffAuth, limiters, clock, wallet));
   app.use('/api/rewards', createRewardsRouter(pool, requireStaffAuth, limiters, clock));
   app.use('/api/qr', createQrRouter(pool, requireStaffAuth, publicAppOrigin));
-  app.use('/api/restaurant', createRestaurantRouter(pool, requireStaffAuth));
+  app.use('/api/restaurant', createRestaurantRouter(pool, requireStaffAuth, wallet));
   app.use('/api/campaigns', createCampaignsRouter(pool, requireStaffAuth, messageProvider, clock));
 
   app.use('/api', (_req, res) => {

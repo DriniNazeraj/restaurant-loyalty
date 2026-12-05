@@ -15,6 +15,7 @@ export async function runReset(
   try {
     await client.query(`
       DROP TABLE IF EXISTS
+        wallet_passes,
         stamp_audit_logs,
         stamps,
         stamp_cards,

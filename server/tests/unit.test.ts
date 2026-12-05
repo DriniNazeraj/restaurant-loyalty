@@ -116,3 +116,62 @@ describe('birthday week calculation (Europe/Tirane, Mon-Sun, Feb 29, Dec/Jan wra
     expect(() => parseBirthdayInput('2000-04-31', 2026)).toThrow();
   });
 });
+
+import { contrastRatio, passBackgroundColor, PASS_BACKGROUND_FALLBACK } from '../src/utils/contrast.js';
+import { buildObject, buildPatch, heroImageFor } from '../src/services/wallet/passes.js';
+
+describe('passBackgroundColor (DESIGN.md §12.4b)', () => {
+  it('keeps colours that already have at least 4.5:1 against white', () => {
+    // Demo-bistro brand, documented as 5.73:1
+    const bistro = contrastRatio('#B83A22', '#FFFFFF');
+    expect(bistro).toBeCloseTo(5.73, 2);
+    expect(passBackgroundColor('#B83A22')).toBe('#B83A22');
+    expect(passBackgroundColor('#1A1A1A')).toBe('#1A1A1A');
+    expect(passBackgroundColor('#000000')).toBe('#000000');
+    expect(passBackgroundColor('#4A5D3A')).toBe('#4A5D3A');
+  });
+
+  it('falls back to #1A1A1A when contrast against white is under 4.5:1, or the value is not a hex', () => {
+    expect(contrastRatio('#FFFFFF', '#FFFFFF')).toBe(1);
+    expect(passBackgroundColor('#FFFFFF')).toBe(PASS_BACKGROUND_FALLBACK);
+    expect(passBackgroundColor('#FFFF00')).toBe(PASS_BACKGROUND_FALLBACK);
+    expect(passBackgroundColor('#777777')).toBe(PASS_BACKGROUND_FALLBACK); // ~4.48:1
+    expect(passBackgroundColor('#cccccc')).toBe(PASS_BACKGROUND_FALLBACK);
+    expect(passBackgroundColor('not-a-color')).toBe(PASS_BACKGROUND_FALLBACK);
+    expect(passBackgroundColor('#FFF')).toBe(PASS_BACKGROUND_FALLBACK);
+    expect(passBackgroundColor('')).toBe(PASS_BACKGROUND_FALLBACK);
+  });
+
+  it('accepts a colour sitting on the 4.5:1 line', () => {
+    // #777777 is just under; #767676 is just over (~4.54)
+    expect(contrastRatio('#767676', '#FFFFFF')!).toBeGreaterThanOrEqual(4.5);
+    expect(passBackgroundColor('#767676')).toBe('#767676');
+    expect(contrastRatio('#777777', '#FFFFFF')!).toBeLessThan(4.5);
+  });
+});
+
+describe('wallet heroImage', () => {
+  const base = 'https://rl.example';
+  const card = (stampCount: number, stampsRequired: number) => ({
+    customerName: 'Elena Kola',
+    stampCount,
+    stampsRequired,
+    rewardTitle: 'Free dessert [PH]',
+  });
+
+  it('is stamps-5-{count}.png for a 5-stamp card, including 3/5', () => {
+    expect(heroImageFor(base, card(3, 5))).toEqual({
+      sourceUri: { uri: 'https://rl.example/wallet/stamps-5-3.png' },
+      contentDescription: { defaultValue: { language: 'en', value: '3 of 5 stamps' } },
+    });
+    expect(buildPatch(base, card(3, 5)).heroImage?.sourceUri.uri).toBe('https://rl.example/wallet/stamps-5-3.png');
+  });
+
+  it('is null on a patch when N is not 5, and omitted on insert', () => {
+    expect(heroImageFor(base, card(3, 8))).toBeNull();
+    expect(buildPatch(base, card(3, 8)).heroImage).toBeNull();
+    const obj = buildObject('iss', base, 'demo-bistro', 'iss.rl_demo-bistro_abc', 'rlp_' + 'a'.repeat(32), card(3, 8));
+    expect(obj.heroImage).toBeUndefined();
+    expect('heroImage' in obj).toBe(false);
+  });
+});

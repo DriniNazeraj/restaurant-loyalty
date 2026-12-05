@@ -5,10 +5,11 @@ import {
   type UpdateRestaurantSettingsResponse,
 } from '../schemas.js';
 import { requireOwnerRole } from '../middleware/auth.js';
+import type { WalletService } from '../services/wallet/service.js';
 import { AppError, formatZodDetails } from '../utils/errors.js';
 import { mapStaffRestaurant, type RestaurantRow } from '../services/mappers.js';
 
-export function createRestaurantRouter(pool: Pool, requireStaffAuth: RequestHandler): Router {
+export function createRestaurantRouter(pool: Pool, requireStaffAuth: RequestHandler, wallet: WalletService): Router {
   const router = Router();
   router.use(requireStaffAuth);
 
@@ -52,6 +53,13 @@ export function createRestaurantRouter(pool: Pool, requireStaffAuth: RequestHand
       if (!row) {
         throw new AppError(404, 'NOT_FOUND', 'Restaurant not found');
       }
+
+      const walletRelevant =
+        d.name !== undefined ||
+        d.brandColor !== undefined ||
+        d.stampsRequired !== undefined ||
+        d.stampRewardTitle !== undefined;
+      if (walletRelevant) void wallet.syncRestaurant(row.id); // best-effort, after the update committed
 
       const body: UpdateRestaurantSettingsResponse = {
         restaurant: mapStaffRestaurant(row),
