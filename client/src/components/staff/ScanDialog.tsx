@@ -160,7 +160,10 @@ export default function ScanDialog({ onCode, onCancel, onTypePhone }: Props) {
           ) : (
             <>
               <div aria-hidden className="relative z-10 size-60 rounded-3xl border-4 border-white/90 shadow-[0_0_0_9999px_rgba(0,0,0,0.45)]" />
-              <p className="relative z-10 mt-6 max-w-xs text-center text-base font-medium text-white drop-shadow">
+              <p
+                data-testid="stamp-scan-caption"
+                className="relative z-10 mt-6 max-w-xs rounded-full bg-black/75 px-4 py-2 text-center text-base font-medium text-white"
+              >
                 {starting ? "Starting the camera…" : "Point at the QR on the customer's Google Wallet card"}
               </p>
             </>
