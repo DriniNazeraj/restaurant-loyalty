@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "lint": "oxlint src",
     "typecheck": "tsc -b",
-    "size:landing": "node scripts/measure-landing.mjs"
+    "size:landing": "node scripts/measure-landing.mjs",
+    "test": "node --test \"src/**/*.test.ts\""
   },
   "dependencies": {
     "@fontsource/bitter": "^5.3.0",

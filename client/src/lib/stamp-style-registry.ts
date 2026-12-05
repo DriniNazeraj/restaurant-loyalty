@@ -21,8 +21,3 @@ export function stampRows(total: number): number[] {
   for (let left = n; left > 0; left -= 5) rows.push(Math.min(5, left));
   return rows;
 }
-
-/** Wallet hero path (client public/). Back end owns which path the pass uses. */
-export function walletHeroPath(style: StampStyleId, total: number, filled: number): string {
-  return `/wallet/${style}/stamps-${total}-${filled}.png`;
-}
