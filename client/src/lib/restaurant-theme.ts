@@ -1,11 +1,14 @@
+import { applyStampStyle, resolveStampStyle } from "@/lib/stamp-style";
 import { applyRestaurantTint } from "@/lib/theme";
 
 /**
  * Restaurant brand colour tints the active theme's primary (DESIGN.md §2 / §10.2).
  * Ignored while the theme demo switcher is on, so themes compare cleanly.
  */
-export function applyRestaurantTheme(brandColor?: string | null): void {
-  applyRestaurantTint(brandColor);
+export function applyRestaurantTheme(brandColor?: string | null, stampStyle?: string | null): void {
+  // A stamp style owns its palette: the brand tint (inline --primary) would override it.
+  applyRestaurantTint(resolveStampStyle(stampStyle) ? null : brandColor);
+  applyStampStyle(stampStyle);
 }
 
 export function contrastRatioAgainstWhite(hex: string): number | null {
