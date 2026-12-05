@@ -119,6 +119,7 @@ describe('birthday week calculation (Europe/Tirane, Mon-Sun, Feb 29, Dec/Jan wra
 
 import { contrastRatio, passBackgroundColor, PASS_BACKGROUND_FALLBACK } from '../src/utils/contrast.js';
 import { buildObject, buildPatch, displayStampCount, heroImageFor } from '../src/services/wallet/passes.js';
+import { parseResyncArgs } from '../src/scripts/walletResync.js';
 
 describe('passBackgroundColor (DESIGN.md §12.4b)', () => {
   it('keeps colours that already have at least 4.5:1 against white', () => {
@@ -188,5 +189,26 @@ describe('wallet heroImage', () => {
     expect(stillOpen.loyaltyPoints.balance.string).toBe('6 / 8');
     expect(stillOpen.textModulesData[0]!.header).toBe('Reward');
     expect(stillOpen.heroImage).toBeNull();
+  });
+
+  it('uses /wallet/<style>/stamps-5-{n}.png when a style is set, and stays null when N is not 5', () => {
+    const styled = { ...card(3, 5), walletHeroStyle: 'B-taco' as const };
+    expect(heroImageFor(base, styled)?.sourceUri.uri).toBe('https://rl.example/wallet/B-taco/stamps-5-3.png');
+    expect(buildPatch(base, styled).heroImage?.sourceUri.uri).toBe('https://rl.example/wallet/B-taco/stamps-5-3.png');
+    expect(heroImageFor(base, { ...card(6, 5), walletHeroStyle: 'B-taco' })?.sourceUri.uri).toBe(
+      'https://rl.example/wallet/B-taco/stamps-5-5.png'
+    );
+    expect(heroImageFor(base, { ...card(3, 8), walletHeroStyle: 'B-taco' })).toBeNull();
+    expect(heroImageFor(base, { ...card(3, 5), walletHeroStyle: null })?.sourceUri.uri).toBe(
+      'https://rl.example/wallet/stamps-5-3.png'
+    );
+  });
+});
+
+describe('parseResyncArgs', () => {
+  it('reads the slug and rejects a missing one', () => {
+    expect(parseResyncArgs(['node', 'walletResync.ts', 'serendiville'])).toBe('serendiville');
+    expect(() => parseResyncArgs(['node', 'walletResync.ts'])).toThrow(/Usage/);
+    expect(() => parseResyncArgs(['node', 'walletResync.ts', '--help'])).toThrow(/Usage/);
   });
 });

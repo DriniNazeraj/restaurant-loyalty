@@ -9,6 +9,7 @@ import { runReset } from '../src/db/reset.js';
 import { createApp } from '../src/app.js';
 import { GoogleWalletClient, MockWalletClient } from '../src/services/wallet/client.js';
 import { loadWalletRuntime, resetWalletRuntimeLogState, type WalletRuntime } from '../src/services/wallet/runtime.js';
+import { WalletService } from '../src/services/wallet/service.js';
 
 const TEST_DB_URL =
   process.env.TEST_DATABASE_URL ||
@@ -451,6 +452,72 @@ describe('Google Wallet back end', () => {
       await vi.waitFor(() => expect(patchStrings().at(-1)).toBe('5 / 5'));
       expect(client.callsOf('addMessage')).toHaveLength(1);
     });
+
+  describe('walletHeroStyle', () => {
+    it('re-patches existing passes with the B-taco hero URL when the owner sets the style', async () => {
+      const { objectId } = await giveElenaAPass();
+      const owner = await loginAs('owner@demo-bistro.local');
+      const res = await request(app)
+        .patch('/api/restaurant/settings')
+        .set('Authorization', `Bearer ${owner}`)
+        .send({ walletHeroStyle: 'B-taco' });
+      expect(res.status).toBe(200);
+      expect(res.body.restaurant.walletHeroStyle).toBe('B-taco');
+      await vi.waitFor(() => expect(client.callsOf('patchObject').length).toBeGreaterThan(0));
+      const patched = client.callsOf('patchObject').at(-1)!;
+      expect(patched.objectId).toBe(objectId);
+      expect(patched.patch.heroImage?.sourceUri.uri).toBe('https://rl.example/wallet/B-taco/stamps-5-3.png');
+    });
+
+    it('rejects an unknown style with 400 and leaves the generic hero', async () => {
+      const owner = await loginAs('owner@demo-bistro.local');
+      for (const value of ['trattoria', 'b-taco', 'B-Taco', '']) {
+        const res = await request(app)
+          .patch('/api/restaurant/settings')
+          .set('Authorization', `Bearer ${owner}`)
+          .send({ walletHeroStyle: value });
+        expect(res.status, value).toBe(400);
+        expect(res.body.error.code).toBe('VALIDATION_ERROR');
+      }
+      const pub = await request(app).get('/api/public/restaurants/demo-bistro');
+      expect(pub.body.restaurant.walletHeroStyle).toBeNull();
+    });
+
+    it('resyncRestaurantBySlug patches every pass in mock mode, including the styled hero URL', async () => {
+      const { objectId } = await giveElenaAPass();
+      const token = await signup('demo-bistro', '0698888777');
+      await saveLink(token);
+      const secondId = client.callsOf('upsertObject').at(-1)!.obj.id;
+
+      const owner = await loginAs('owner@demo-bistro.local');
+      expect(
+        (await request(app).patch('/api/restaurant/settings').set('Authorization', `Bearer ${owner}`).send({ walletHeroStyle: 'B-taco' })).status
+      ).toBe(200);
+      await vi.waitFor(() => expect(client.callsOf('patchObject').length).toBeGreaterThan(0));
+      const before = client.callsOf('patchObject').length;
+
+      const wallet = new WalletService(pool, runtimeWith(client, true), () => currentNow);
+      const result = await wallet.resyncRestaurantBySlug('demo-bistro');
+      expect(result).toMatchObject({
+        slug: 'demo-bistro',
+        walletHeroStyle: 'B-taco',
+        passCount: 2,
+        patched: 2,
+        failed: 0,
+      });
+      const after = client.callsOf('patchObject');
+      expect(after.length).toBe(before + 2);
+      const heroes = after.slice(-2).map((c) => [c.objectId, c.patch.heroImage?.sourceUri.uri]);
+      expect(heroes).toEqual(
+        expect.arrayContaining([
+          [objectId, 'https://rl.example/wallet/B-taco/stamps-5-3.png'],
+          [secondId, 'https://rl.example/wallet/B-taco/stamps-5-0.png'],
+        ])
+      );
+
+      await expect(wallet.resyncRestaurantBySlug('nope')).rejects.toMatchObject({ status: 404, code: 'NOT_FOUND' });
+    });
+  });
 
   describe('wallet client wiring', () => {
     it('picks the implementation from env', async () => {

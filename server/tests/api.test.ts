@@ -1133,6 +1133,43 @@ describe('Restaurant QR Loyalty API', () => {
     expect(eraLookup.body.card.rewardTitle).toBe('Free tiramisu');
   });
 
+  it('returns walletHeroStyle on the public restaurant (null by default, B-taco after the owner sets it)', async () => {
+    const before = await request(app).get('/api/public/restaurants/demo-bistro');
+    expect(before.status).toBe(200);
+    expect(before.body.restaurant.walletHeroStyle).toBeNull();
+
+    const staffToken = await loginAs('staff@demo-bistro.local');
+    const ownerToken = await loginAs('owner@demo-bistro.local');
+
+    const staffPatch = await request(app)
+      .patch('/api/restaurant/settings')
+      .set('Authorization', `Bearer ${staffToken}`)
+      .send({ walletHeroStyle: 'B-taco' });
+    expect(staffPatch.status).toBe(403);
+
+    const bad = await request(app)
+      .patch('/api/restaurant/settings')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({ walletHeroStyle: 'nope' });
+    expect(bad.status).toBe(400);
+    expect(bad.body.error.code).toBe('VALIDATION_ERROR');
+
+    const ownerPatch = await request(app)
+      .patch('/api/restaurant/settings')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({ walletHeroStyle: 'B-taco' });
+    expect(ownerPatch.status).toBe(200);
+    expect(ownerPatch.body.restaurant.walletHeroStyle).toBe('B-taco');
+
+    const after = await request(app).get('/api/public/restaurants/demo-bistro');
+    expect(after.status).toBe(200);
+    expect(after.body.restaurant.walletHeroStyle).toBe('B-taco');
+
+    const me = await request(app).get('/api/auth/me').set('Authorization', `Bearer ${ownerToken}`);
+    expect(me.status).toBe(200);
+    expect(me.body.restaurant.walletHeroStyle).toBe('B-taco');
+  });
+
   it('rate-limits GET /api/contacts/by-phone (30/min per IP+user)', async () => {
     const limitedApp = createApp({
       pool,
