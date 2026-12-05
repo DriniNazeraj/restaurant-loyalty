@@ -514,7 +514,7 @@ Google picks the text colour itself; all five are dark enough for white text.
 
 ### 12.3 "Add to Google Wallet" on the reward screen (§3.2, `/r/:slug/reward/:token`)
 - Position: right under the ticket card, above "Keep this page open…". `mt-6`, centred, with at least 8dp of clear space on every side.
-- Use **Google's official button asset** (SVG, from the brand guidelines page), unaltered: no recolouring, no radius change, no custom text. It renders as a link to the signed save URL. Height `h-14` (56px; Google's minimum is 48dp). Use the English asset unless Google ships an Albanian one. Use the black button on light themes and Google's light variant on luxe.
+- Use **Google's official button asset** (SVG, from the brand guidelines page), unaltered: no recolouring, no radius change, no custom text. It renders as a link to the signed save URL. Height `h-14` (56px; Google's minimum is 48dp). Use the English asset unless Google ships an Albanian one. Google ships only the black badge, so it's black on every theme. On luxe (near-black page) put it on a light plate behind it, `inline-flex rounded-xl bg-[#F3EDE2] p-2` (8px clear space), and leave the badge itself untouched.
 - Under it, `text-sm text-muted-foreground`: "Your stamp card updates by itself when staff add a stamp."
 - It shows on every reward state (active, redeemed, expired), because the stamp card is separate from the welcome reward.
 - **Hidden** when: the device is iOS (Apple Wallet comes later), or the save-link request fails or Wallet isn't configured (mocks, no issuer yet). Hide it quietly, with no error. The reward screen must never wait on it: load the link after the ticket renders, and keep the slot height fixed (`min-h-14`) so nothing shifts.
@@ -539,7 +539,7 @@ Yes, the stamp screen gets a scan option, because scanning beats typing at a bus
 - Test ids: `stamp-scan`, `stamp-scan-dialog`, `stamp-scan-denied`, `stamp-scan-unknown`.
 
 ### 12.4b Build call (back end `2875bea`, 2026-12-05)
-- The theme isn't stored in the db, so the pass uses the restaurant's `brand_color` and the fixed logo `logo-PH-trattoria.png`. That's fine for v1; a `theme` column is Drini's call.
+- The theme isn't stored in the db, so the pass uses the restaurant's `brand_color` and the fixed logo `/wallet/logo.png`. That's fine for v1; a `theme` column is Drini's call.
 - The stamp art doesn't need the theme: use the neutral set `stamps-5-{count}.png` (white circles, the check cut out so the pass colour shows through) as `object.heroImage` when N = 5, with no hero otherwise.
 - Dev manager's call: the logo path is generic, `/wallet/logo.png`. For demo-bistro it's a white "D" monogram on its `brand_color` `#B83A22` (5.73:1 with white) [PH]. Dev manager then confirmed the neutral `stamps-5-{count}.png` hero when N = 5, plus the contrast fallback.
 - `brand_color` must keep white text readable (at least 4.5:1 with white). Otherwise fall back to `#1A1A1A`.

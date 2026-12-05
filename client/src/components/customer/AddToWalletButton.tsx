@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import badgeEn from "@/assets/google-wallet/enUS_add_to_google_wallet_add-wallet-badge.svg";
 import badgeSq from "@/assets/google-wallet/sq_add_to_google_wallet_add-wallet-badge.svg";
 import { isIosDevice } from "@/lib/platform";
+import { useActiveTheme } from "@/lib/theme";
 import { fetchWalletSaveLink, isQuietWalletError, type WalletSaveLink } from "@/lib/wallet-api";
 
 /** Mock save links (docs/api.md, mock mode) don't open in Google: only show them while developing. */
@@ -20,12 +21,13 @@ type Props = { slug: string; deviceToken: string };
  * DESIGN.md §12.3. Google's unmodified "Add to Google Wallet" badge, right under the ticket.
  * The save link is fetched after the ticket has rendered and never blocks it (the badge itself is a static asset, not JS). Hidden (no error) on iOS,
  * when Wallet isn't set up (503), and on any failed request. While the request runs the slot keeps its
- * height (min-h-14) so the page doesn't jump.
+ * height so the page doesn't jump: 55px badge, plus 16px of padding on luxe (the light plate).
  */
 export function AddToWalletButton({ slug, deviceToken }: Props) {
   const [ios] = useState(isIosDevice);
   const [link, setLink] = useState<WalletSaveLink | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "hidden">(ios ? "hidden" : "loading");
+  const luxe = useActiveTheme() === "luxe";
 
   useEffect(() => {
     if (ios) return;
@@ -55,7 +57,8 @@ export function AddToWalletButton({ slug, deviceToken }: Props) {
       data-testid="wallet-slot"
       className="flex flex-col items-center gap-2 text-center"
     >
-      <div className="flex min-h-14 items-center justify-center p-2">
+      {/* Other themes: min-h-14 + p-2 as before. Luxe: reserve 55 + 16px plate padding so the page doesn't jump. */}
+      <div className={`flex items-center justify-center ${luxe ? "min-h-[71px]" : "min-h-14 p-2"}`}>
         {ready ? (
           <a
             data-testid="wallet-add"
@@ -64,7 +67,11 @@ export function AddToWalletButton({ slug, deviceToken }: Props) {
             target="_blank"
             rel="noopener"
             aria-label="Add to Google Wallet"
-            className="inline-flex rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
+            className={
+              luxe
+                ? "inline-flex rounded-xl bg-[#F3EDE2] p-2 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
+                : "inline-flex rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
+            }
             onClick={(event) => {
               if (link.mock) {
                 event.preventDefault();
