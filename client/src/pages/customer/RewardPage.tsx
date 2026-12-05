@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import "@/fonts/reward-mono.ts";
 import { AlreadyClaimedCard } from "@/components/customer/AlreadyClaimedCard";
 import { CustomerLayout } from "@/components/customer/CustomerLayout";
+import { AddToWalletButton } from "@/components/customer/AddToWalletButton";
 import { RewardTicket } from "@/components/customer/RewardTicket";
 import { Button } from "@/components/ui/button";
 import { Toaster } from "@/components/ui/sonner";
@@ -106,6 +107,7 @@ export default function RewardPage() {
           terms={termsLine(restaurant?.rewardExpiryDays)}
         />
       </div>
+      <AddToWalletButton slug={slug} deviceToken={ticket.deviceToken} />
       <p className="text-center text-sm text-ink-muted">Keep this page open, or come back to this link anytime.</p>
       <Button type="button" variant="outline" className="h-12 rounded-xl border-line bg-surface" onClick={() => void copyLink()}>
         Copy link
