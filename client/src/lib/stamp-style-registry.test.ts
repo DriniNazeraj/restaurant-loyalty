@@ -1,14 +1,21 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { resolveStampStyle, stampRows } from "./stamp-style-registry.ts";
+import { resolveStampStyle, resolveWalletHeroStyle, stampRows } from "./stamp-style-registry.ts";
 
 test("B-taco resolves from the walletHeroStyle value", () => {
   assert.equal(resolveStampStyle("B-taco"), "B-taco");
+  assert.equal(resolveWalletHeroStyle("B-taco"), "B-taco");
+});
+
+test("B-taco-photo uses the same site theme as B-taco; only the Wallet hero key differs", () => {
+  assert.equal(resolveStampStyle("B-taco-photo"), "B-taco");
+  assert.equal(resolveWalletHeroStyle("B-taco-photo"), "B-taco-photo");
 });
 
 test("null, missing, unknown and non-string values fall back to the current look", () => {
-  for (const value of [null, undefined, "", "b-taco", "Z-nope", "serendiville", 5, {}]) {
+  for (const value of [null, undefined, "", "b-taco", "B-taco-PHOTO", "Z-nope", "serendiville", 5, {}]) {
     assert.equal(resolveStampStyle(value), null);
+    assert.equal(resolveWalletHeroStyle(value), null);
   }
 });
 
