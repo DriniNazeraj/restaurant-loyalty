@@ -118,7 +118,7 @@ describe('birthday week calculation (Europe/Tirane, Mon-Sun, Feb 29, Dec/Jan wra
 });
 
 import { contrastRatio, passBackgroundColor, PASS_BACKGROUND_FALLBACK } from '../src/utils/contrast.js';
-import { buildObject, buildPatch, displayStampCount, heroImageFor } from '../src/services/wallet/passes.js';
+import { buildClass, buildObject, buildPatch, displayStampCount, heroImageFor } from '../src/services/wallet/passes.js';
 import { parseResyncArgs } from '../src/scripts/walletResync.js';
 
 describe('passBackgroundColor (DESIGN.md §12.4b)', () => {
@@ -148,6 +148,38 @@ describe('passBackgroundColor (DESIGN.md §12.4b)', () => {
     expect(contrastRatio('#767676', '#FFFFFF')!).toBeGreaterThanOrEqual(4.5);
     expect(passBackgroundColor('#767676')).toBe('#767676');
     expect(contrastRatio('#777777', '#FFFFFF')!).toBeLessThan(4.5);
+  });
+});
+
+describe('wallet class background', () => {
+  const restaurant = {
+    slug: 'demo-bistro',
+    name: '[PH] Demo Bistro',
+    brandColor: '#B83A22',
+    stampsRequired: 5,
+    stampRewardTitle: 'Free dessert [PH]',
+  };
+
+  it('falls back to brandColor when walletBackgroundColor is null or omitted', () => {
+    expect(buildClass('iss', 'https://rl.example', restaurant).hexBackgroundColor).toBe('#B83A22');
+    expect(buildClass('iss', 'https://rl.example', { ...restaurant, walletBackgroundColor: null }).hexBackgroundColor).toBe(
+      '#B83A22'
+    );
+  });
+
+  it('uses the override when it has at least 4.5:1 against white', () => {
+    expect(buildClass('iss', 'https://rl.example', { ...restaurant, walletBackgroundColor: '#2A1A14' }).hexBackgroundColor).toBe(
+      '#2A1A14'
+    );
+  });
+
+  it('sends #1A1A1A when the override is below 4.5:1 against white', () => {
+    expect(buildClass('iss', 'https://rl.example', { ...restaurant, walletBackgroundColor: '#FFFFFF' }).hexBackgroundColor).toBe(
+      PASS_BACKGROUND_FALLBACK
+    );
+    expect(buildClass('iss', 'https://rl.example', { ...restaurant, walletBackgroundColor: '#FFFF00' }).hexBackgroundColor).toBe(
+      '#1A1A1A'
+    );
   });
 });
 

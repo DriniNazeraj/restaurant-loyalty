@@ -79,7 +79,9 @@ export class MockWalletClient implements WalletClient {
     }
     this.calls.push(call);
     if (!this.logCalls) return;
-    if (call.method === 'ensureClass') console.info(`[wallet:mock] ensureClass ${call.cls.id}`);
+    if (call.method === 'ensureClass') {
+      console.info(`[wallet:mock] ensureClass ${call.cls.id} ${call.cls.hexBackgroundColor}`);
+    }
     else if (call.method === 'upsertObject') {
       const hero = call.obj.heroImage?.sourceUri.uri ?? 'none';
       console.info(`[wallet:mock] upsertObject ${call.obj.id} ${call.obj.loyaltyPoints.balance.string} ${hero}`);

@@ -453,6 +453,54 @@ describe('Google Wallet back end', () => {
       expect(client.callsOf('addMessage')).toHaveLength(1);
     });
 
+  describe('walletBackgroundColor', () => {
+    it('re-patches the class and every pass, and falls back to brandColor when cleared', async () => {
+      await giveElenaAPass();
+      const owner = await loginAs('owner@demo-bistro.local');
+      const auth = { Authorization: `Bearer ${owner}` };
+
+      const beforeSet = client.callsOf('ensureClass').length;
+      const set = await request(app).patch('/api/restaurant/settings').set(auth).send({ walletBackgroundColor: '#2A1A14' });
+      expect(set.status).toBe(200);
+      expect(set.body.restaurant.walletBackgroundColor).toBe('#2A1A14');
+      expect(set.body.restaurant.brandColor).toBe('#B83A22');
+      await vi.waitFor(() => expect(client.callsOf('ensureClass').length).toBeGreaterThan(beforeSet));
+      expect(client.callsOf('ensureClass').at(-1)!.cls.hexBackgroundColor).toBe('#2A1A14');
+      expect(client.callsOf('patchObject').length).toBeGreaterThan(0);
+
+      const beforeLow = client.callsOf('ensureClass').length;
+      const low = await request(app).patch('/api/restaurant/settings').set(auth).send({ walletBackgroundColor: '#FFFFFF' });
+      expect(low.status).toBe(200);
+      expect(low.body.restaurant.brandColor).toBe('#B83A22');
+      await vi.waitFor(() => expect(client.callsOf('ensureClass').length).toBeGreaterThan(beforeLow));
+      expect(client.callsOf('ensureClass').at(-1)!.cls.hexBackgroundColor).toBe('#1A1A1A');
+
+      const beforeClear = client.callsOf('ensureClass').length;
+      const cleared = await request(app).patch('/api/restaurant/settings').set(auth).send({ walletBackgroundColor: null });
+      expect(cleared.status).toBe(200);
+      expect(cleared.body.restaurant.walletBackgroundColor).toBeNull();
+      await vi.waitFor(() => expect(client.callsOf('ensureClass').length).toBeGreaterThan(beforeClear));
+      expect(client.callsOf('ensureClass').at(-1)!.cls.hexBackgroundColor).toBe('#B83A22');
+    });
+
+    it('rejects an invalid hex with 400 and leaves the pass on brandColor', async () => {
+      await giveElenaAPass();
+      const owner = await loginAs('owner@demo-bistro.local');
+      const before = client.callsOf('ensureClass').length;
+      const res = await request(app)
+        .patch('/api/restaurant/settings')
+        .set('Authorization', `Bearer ${owner}`)
+        .send({ walletBackgroundColor: '#fff' });
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('VALIDATION_ERROR');
+      await new Promise((r) => setTimeout(r, 50));
+      expect(client.callsOf('ensureClass').length).toBe(before);
+      const pub = await request(app).get('/api/public/restaurants/demo-bistro');
+      expect(pub.body.restaurant.walletBackgroundColor).toBeNull();
+      expect(pub.body.restaurant.brandColor).toBe('#B83A22');
+    });
+  });
+
   describe('walletHeroStyle', () => {
     it('re-patches existing passes with the B-taco hero URL when the owner sets the style', async () => {
       const { objectId } = await giveElenaAPass();

@@ -26,9 +26,11 @@ interface RestaurantRow {
   stamps_required: number;
   stamp_reward_title: string;
   wallet_hero_style: WalletHeroStyle | null;
+  wallet_background_color: string | null;
 }
 
-const RESTAURANT_COLUMNS = 'id, slug, name, brand_color, stamps_required, stamp_reward_title, wallet_hero_style';
+const RESTAURANT_COLUMNS =
+  'id, slug, name, brand_color, stamps_required, stamp_reward_title, wallet_hero_style, wallet_background_color';
 
 function passRestaurant(r: RestaurantRow): PassRestaurant {
   return {
@@ -37,6 +39,7 @@ function passRestaurant(r: RestaurantRow): PassRestaurant {
     brandColor: r.brand_color,
     stampsRequired: r.stamps_required,
     stampRewardTitle: r.stamp_reward_title,
+    walletBackgroundColor: r.wallet_background_color,
   };
 }
 

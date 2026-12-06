@@ -14,6 +14,8 @@ export interface PassRestaurant {
   brandColor: string;
   stampsRequired: number;
   stampRewardTitle: string;
+  /** null / omitted = pass background is brandColor. Does not change the site theme. */
+  walletBackgroundColor?: string | null;
 }
 
 export interface PassCardState {
@@ -50,7 +52,7 @@ export function buildClass(issuerId: string, publicBaseUrl: string, r: PassResta
     issuerName: r.name,
     programName: 'Stamp Card',
     reviewStatus: 'UNDER_REVIEW',
-    hexBackgroundColor: passBackgroundColor(r.brandColor),
+    hexBackgroundColor: passBackgroundColor(r.walletBackgroundColor ?? r.brandColor),
     programLogo: {
       sourceUri: { uri: `${publicBaseUrl}${WALLET_LOGO_PATH}` },
       contentDescription: { defaultValue: { language: 'en', value: `${r.name} logo` } },

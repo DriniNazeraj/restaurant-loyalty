@@ -121,7 +121,7 @@ export function createPublicRouter(pool: Pool, limiters: RateLimiters, clock: ()
       const result = await pool.query<RestaurantRow>(
         `SELECT id, slug, name, tagline, reward_title, reward_description, brand_color,
                 consent_text, timezone, reward_expiry_days, offer_active,
-                stamps_required, stamp_reward_title, wallet_hero_style
+                stamps_required, stamp_reward_title, wallet_hero_style, wallet_background_color
          FROM restaurants
          WHERE slug = $1`,
         [slug]
@@ -163,7 +163,7 @@ export function createPublicRouter(pool: Pool, limiters: RateLimiters, clock: ()
       const restRes = await pool.query<RestaurantRow>(
         `SELECT id, slug, name, tagline, reward_title, reward_description, brand_color,
                 consent_text, timezone, reward_expiry_days, offer_active,
-                stamps_required, stamp_reward_title, wallet_hero_style
+                stamps_required, stamp_reward_title, wallet_hero_style, wallet_background_color
          FROM restaurants
          WHERE slug = $1`,
         [req.params.slug]

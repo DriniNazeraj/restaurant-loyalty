@@ -1170,6 +1170,59 @@ describe('Restaurant QR Loyalty API', () => {
     expect(me.body.restaurant.walletHeroStyle).toBe('B-taco');
   });
 
+  it('returns walletBackgroundColor on the public restaurant (null by default) and rejects a bad hex', async () => {
+    const before = await request(app).get('/api/public/restaurants/demo-bistro');
+    expect(before.status).toBe(200);
+    expect(before.body.restaurant.walletBackgroundColor).toBeNull();
+    expect(before.body.restaurant.brandColor).toBe('#B83A22');
+
+    const ownerToken = await loginAs('owner@demo-bistro.local');
+    const staffToken = await loginAs('staff@demo-bistro.local');
+
+    const staffPatch = await request(app)
+      .patch('/api/restaurant/settings')
+      .set('Authorization', `Bearer ${staffToken}`)
+      .send({ walletBackgroundColor: '#2A1A14' });
+    expect(staffPatch.status).toBe(403);
+
+    for (const value of ['#fff', '#2A1A1', '2A1A14', '#GGGGGG', 'red', '']) {
+      const bad = await request(app)
+        .patch('/api/restaurant/settings')
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .send({ walletBackgroundColor: value });
+      expect(bad.status, value).toBe(400);
+      expect(bad.body.error.code).toBe('VALIDATION_ERROR');
+    }
+
+    const ownerPatch = await request(app)
+      .patch('/api/restaurant/settings')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({ walletBackgroundColor: '#2A1A14' });
+    expect(ownerPatch.status).toBe(200);
+    expect(ownerPatch.body.restaurant.walletBackgroundColor).toBe('#2A1A14');
+    expect(ownerPatch.body.restaurant.brandColor).toBe('#B83A22');
+
+    const after = await request(app).get('/api/public/restaurants/demo-bistro');
+    expect(after.body.restaurant.walletBackgroundColor).toBe('#2A1A14');
+
+    const login = await request(app)
+      .post('/api/auth/login')
+      .send({ email: 'owner@demo-bistro.local', password: SEED_PASSWORD });
+    expect(login.status).toBe(200);
+    expect(login.body.restaurant.walletBackgroundColor).toBe('#2A1A14');
+
+    const me = await request(app).get('/api/auth/me').set('Authorization', `Bearer ${ownerToken}`);
+    expect(me.body.restaurant.walletBackgroundColor).toBe('#2A1A14');
+
+    const cleared = await request(app)
+      .patch('/api/restaurant/settings')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({ walletBackgroundColor: null });
+    expect(cleared.status).toBe(200);
+    expect(cleared.body.restaurant.walletBackgroundColor).toBeNull();
+    expect(cleared.body.restaurant.brandColor).toBe('#B83A22');
+  });
+
   it('rate-limits GET /api/contacts/by-phone (30/min per IP+user)', async () => {
     const limitedApp = createApp({
       pool,

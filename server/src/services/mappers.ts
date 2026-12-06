@@ -24,6 +24,7 @@ export interface RestaurantRow {
   stamps_required: number;
   stamp_reward_title: string;
   wallet_hero_style: WalletHeroStyle | null;
+  wallet_background_color: string | null;
 }
 
 export function mapPublicRestaurant(row: RestaurantRow): PublicRestaurant {
@@ -39,6 +40,7 @@ export function mapPublicRestaurant(row: RestaurantRow): PublicRestaurant {
     offerActive: row.offer_active,
     rewardExpiryDays: row.reward_expiry_days,
     walletHeroStyle: row.wallet_hero_style,
+    walletBackgroundColor: row.wallet_background_color,
   };
 }
 

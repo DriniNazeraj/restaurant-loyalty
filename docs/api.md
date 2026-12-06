@@ -99,7 +99,7 @@ Base URL (local dev): `http://localhost:3001` (prefix `/api`).
 | `POST /api/rewards/:code/redeem` | Yes | Yes | Rate-limited |
 | `POST /api/rewards/:code/undo-redeem` | Yes | `403` | Owner only |
 | `GET /api/qr` | Yes | Yes | |
-| `PATCH /api/restaurant/settings` | Yes | `403` | Owner only (includes `stampsRequired`, `stampRewardTitle`, `walletHeroStyle`) |
+| `PATCH /api/restaurant/settings` | Yes | `403` | Owner only (includes `stampsRequired`, `stampRewardTitle`, `walletHeroStyle`, `walletBackgroundColor`) |
 | `GET /api/campaigns` | Yes | Yes | |
 | `GET /api/campaigns/audience-counts` | Yes | Yes | |
 | `GET /api/campaigns/:id/audience-preview` | Yes | Yes | |
@@ -116,8 +116,9 @@ Base URL (local dev): `http://localhost:3001` (prefix `/api`).
 
 #### `GET /api/public/restaurants/:slug`
 - Auth: Public
-- `200`: `{ "restaurant": { id, slug, name, tagline, rewardTitle, rewardDescription, brandColor, consentText, offerActive, rewardExpiryDays, walletHeroStyle } }`
+- `200`: `{ "restaurant": { id, slug, name, tagline, rewardTitle, rewardDescription, brandColor, consentText, offerActive, rewardExpiryDays, walletHeroStyle, walletBackgroundColor } }`
   - `walletHeroStyle`: `"B-taco"` or `null`. The front end uses this to theme the customer page and to know which stamp-hero set to serve. `null` means the generic art.
+  - `walletBackgroundColor`: `"#RRGGBB"` or `null`. Optional Google Wallet pass background. `null` means the pass uses `brandColor`. The site theme still uses `brandColor`.
 - Errors: `404 NOT_FOUND`
 
 #### `POST /api/public/restaurants/:slug/signups`
@@ -144,7 +145,7 @@ Base URL (local dev): `http://localhost:3001` (prefix `/api`).
 #### `POST /api/auth/login`
 - Auth: Public (rate-limited)
 - Body: `{ email, password }`
-- `200`: `{ token, staff: { id, email, name, role, restaurantId }, restaurant: { ..., timezone, stampsRequired, stampRewardTitle, walletHeroStyle } }`
+- `200`: `{ token, staff: { id, email, name, role, restaurantId }, restaurant: { ..., timezone, stampsRequired, stampRewardTitle, walletHeroStyle, walletBackgroundColor } }`
 - Errors: `400 VALIDATION_ERROR`, `401 UNAUTHORIZED`, `429 RATE_LIMITED`
 
 #### `GET /api/auth/me`
@@ -320,7 +321,7 @@ In real mode the server parses `GOOGLE_WALLET_SA_KEY_B64` at boot (base64 JSON w
 - Class id: `<issuerId>.rl_<slug>`. Object id: `<issuerId>.rl_<slug>_<24 hex random chars>`. No phone, email or contact id in any id. The pass token (`rlp_…`) and the Google object id are **per contact** and stay the same across give-reward and a new card: the existing pass is patched back to `"0 / N"`, it is not replaced.
 - **The barcode is a QR code that encodes exactly `rlp_<32 chars>`**: the literal prefix `rlp_` then 32 URL-safe base64 characters (`[A-Za-z0-9_-]`, regex `^rlp_[A-Za-z0-9_-]{32}$`, 36 chars total). It is a random per-contact token, stored in `wallet_passes.pass_token` (unique). The prefix lets the scanner tell it from the table QR (a `/r/:slug` URL). Feed the scanned string unchanged to `GET /api/contacts/by-pass?code=`.
 - Table `wallet_passes` (migration `004_wallet_passes.sql`): `contact_id` unique, `pass_token` unique, `object_id` unique, `created_at`, `last_synced_at`, `last_sync_error`, `reward_notified_card_id`. Run `npm run db:setup --prefix server` to apply it.
-- Class (per restaurant): `issuerName` = restaurant name, `programName` = `"Stamp Card"`, `hexBackgroundColor` = restaurant `brandColor` if it has at least 4.5:1 contrast against white text, otherwise `#1A1A1A` (also used when the colour is missing or not a `#RRGGBB` hex), `programLogo` from `${PUBLIC_BASE_URL}/wallet/logo.png`, `reviewStatus: UNDER_REVIEW`, text module "How It Works".
+- Class (per restaurant): `issuerName` = restaurant name, `programName` = `"Stamp Card"`, `hexBackgroundColor` = `passBackgroundColor(walletBackgroundColor ?? brandColor)` — the optional override when set, otherwise `brandColor`. That colour is used only when it is a `#RRGGBB` hex with at least 4.5:1 contrast against white text; otherwise the class gets `#1A1A1A`. `programLogo` from `${PUBLIC_BASE_URL}/wallet/logo.png`, `reviewStatus: UNDER_REVIEW`, text module "How It Works". `walletBackgroundColor` lives on `restaurants.wallet_background_color` (migration `006_wallet_background_color.sql`, nullable text). It does not change `brandColor` or the site.
 - Object: `accountName` = customer name, `loyaltyPoints` = label `Stamps`, value `"X / N"` (note the spaces, e.g. `"3 / 5"`; N = restaurant `stampsRequired`). **X is clamped to N**: the pass shows `min(count, N) / N`, never `"6 / 5"`, if the owner later lowers N below the stamp count. The staff API still returns the raw `stampCount`. Reward Ready stays true when `count >= N`. The hero (when N = 5) uses `min(count, 5)`.
 - Reward text module: "Reward" / `"<title> at N stamps"`, or "Reward Ready" / `"Show this card to staff for your <title>."` when `count >= N`. `barcode` `QR_CODE`, `state: ACTIVE`.
 - `heroImage` (when N = 5; `count` is `min(stampCount, 5)`):
@@ -349,7 +350,7 @@ In real mode the server parses `GOOGLE_WALLET_SA_KEY_B64` at boot (base64 JSON w
 #### Sync behaviour
 - After a successful stamp add, undo or give reward (new card), and **after the DB transaction committed**, the server patches the contact's pass with the new `"X / N"` value, name, reward module and `heroImage` (or `heroImage: null` when N ≠ 5). It does not wait for Google: the staff request answers first.
 - **"Your Reward Is Ready" message:** sent once per stamp card id, the first time that card's stamp count reaches or exceeds N (`stampsRequired`). That is usually the stamp that fills the card. Lowering N (`PATCH /api/restaurant/settings` `stampsRequired`) can also make an existing card reach the threshold: the following settings sync sends the one message for that card id. The id is stored in `wallet_passes.reward_notified_card_id`. Raising N later never resends the message for the same card, even if N is lowered again or the count crosses the threshold a second time (including undo then re-stamp). A new message is sent only for a new card, after give-reward, when that new card first reaches N. If the customer first saves the pass when the card is already full, that card id is recorded immediately and no message is sent, so a later settings sync does not fire one.
-- After the owner changes `name`, `brandColor`, `stampsRequired`, `stampRewardTitle` or `walletHeroStyle` via `PATCH /api/restaurant/settings`, the class and every pass of that restaurant are patched (best effort, in the background). Lowering `stampsRequired` is what can trigger the reward message above. A `walletHeroStyle` change updates every pass's `heroImage` URL.
+- After the owner changes `name`, `brandColor`, `stampsRequired`, `stampRewardTitle`, `walletHeroStyle` or `walletBackgroundColor` via `PATCH /api/restaurant/settings`, the class and every pass of that restaurant are patched (best effort, in the background). Lowering `stampsRequired` is what can trigger the reward message above. A `walletHeroStyle` change updates every pass's `heroImage` URL. A `walletBackgroundColor` change updates the class `hexBackgroundColor` (the 4.5:1 rule still applies; clearing it with `null` falls back to `brandColor`).
 - **Resync already-saved passes:** `npm run wallet:resync -- <slug>` (root or `server/`) re-patches the class and every pass for that restaurant. It works in `GOOGLE_WALLET_MODE=mock`. It logs the restaurant, style, and patched/failed counts; it never logs keys or pass tokens. Exit code 1 if the slug is missing, Wallet is not configured, or any pass failed to sync.
 - Contacts without a pass: no wallet call at all.
 - A wallet failure never fails the staff request. It is logged (message only, no keys or tokens) and saved in `wallet_passes.last_sync_error`; the next successful sync clears it. Syncs for one contact run one at a time and each reads the current card from the DB, so the pass always ends on the latest state.
@@ -399,8 +400,8 @@ All `:code` params are normalized server-side by stripping all whitespace and da
 
 #### `PATCH /api/restaurant/settings`
 - Auth: Staff JWT (**`owner` only**, `403 FORBIDDEN` for `staff`)
-- Body (`UpdateRestaurantSettingsRequestSchema`): partial `{ name?, tagline?, rewardTitle?, rewardDescription?, brandColor?, consentText?, offerActive?, rewardExpiryDays?, stampsRequired? (int 3..20, default 5 [PH]), stampRewardTitle? (1..60 chars, default "Free dessert [PH]"), walletHeroStyle? (`"B-taco"` or `null` to clear) }`
-  - `walletHeroStyle` is also returned on login and `GET /api/auth/me` (there is no separate GET settings route).
+- Body (`UpdateRestaurantSettingsRequestSchema`): partial `{ name?, tagline?, rewardTitle?, rewardDescription?, brandColor?, consentText?, offerActive?, rewardExpiryDays?, stampsRequired? (int 3..20, default 5 [PH]), stampRewardTitle? (1..60 chars, default "Free dessert [PH]"), walletHeroStyle? (`"B-taco"` or `null` to clear), walletBackgroundColor? (`#RRGGBB` or `null` to clear) }`
+  - `walletHeroStyle` and `walletBackgroundColor` are also returned on login and `GET /api/auth/me` (there is no separate GET settings route). A value that is not a 6-digit hex (`^#[0-9A-Fa-f]{6}$`) or `null` is `400 VALIDATION_ERROR`.
 - `200`: `{ restaurant }`
 
 ### Campaigns & MessageProvider Stub

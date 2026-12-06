@@ -27,8 +27,9 @@ export async function runSeed(
     const pizzeriaConsentText =
       'Send me offers from [PH] Demo Pizzeria by message or email. I can stop anytime.';
 
-    // Omit reward_expiry_days, stamps_required, stamp_reward_title, wallet_hero_style so DB defaults apply
-    // (30 [PH], 5 [PH], 'Free dessert [PH]', and a generic Wallet hero). To use Serendiville's B-taco art:
+    // Omit reward_expiry_days, stamps_required, stamp_reward_title, wallet_hero_style, wallet_background_color
+    // so DB defaults apply (30 [PH], 5 [PH], 'Free dessert [PH]', a generic Wallet hero, and the brand colour
+    // as the pass background). To use Serendiville's B-taco art:
     //   PATCH /api/restaurant/settings { "walletHeroStyle": "B-taco" } as the restaurant owner,
     //   then `npm run wallet:resync -- <slug>` so already-saved passes pick up the new hero URL.
     const bistroRes = await client.query<{ id: string }>(
