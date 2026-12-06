@@ -8,6 +8,7 @@ import { BURGUNDY, DASH, SHELL } from "@/components/stamps/taco-art";
 const BUTTER = "#F5D77A";
 const BUTTER_DEEP = "#E2B94E";
 const OLIVE = "#6B7A3A";
+const TOMATO = "#D9473B";
 const LETTUCE =
   "M12 52 C6 44 12 36 19 40 C18 30 28 26 32 34 C36 24 47 25 49 34 C53 26 63 27 64 36 C70 30 80 33 78 42 C86 40 92 47 88 52 Z";
 
@@ -18,9 +19,9 @@ export function TacoStamp({ filled, size }: { filled: boolean; size: number }) {
         {filled ? (
           <>
             <path d={LETTUCE} fill={OLIVE} stroke={BURGUNDY} strokeWidth={2.2} strokeLinejoin="round" />
-            <circle cx="30" cy="42" r="5.8" fill={BURGUNDY} stroke={BURGUNDY} strokeWidth="1.5" />
-            <circle cx="49" cy="40" r="6.2" fill={BURGUNDY} stroke={BURGUNDY} strokeWidth="1.5" />
-            <circle cx="68" cy="44" r="5.2" fill={BURGUNDY} stroke={BURGUNDY} strokeWidth="1.5" />
+            <circle cx="30" cy="42" r="5.8" fill={TOMATO} stroke={BURGUNDY} strokeWidth="1.5" />
+            <circle cx="49" cy="40" r="6.2" fill={TOMATO} stroke={BURGUNDY} strokeWidth="1.5" />
+            <circle cx="68" cy="44" r="5.2" fill={TOMATO} stroke={BURGUNDY} strokeWidth="1.5" />
             <path d="M20 47 l4 5 M38 48 l4 5 M58 49 l5 4 M76 48 l3 5" stroke={BUTTER} strokeWidth="3.2" strokeLinecap="round" />
             <path d={SHELL} fill={BUTTER} stroke={BURGUNDY} strokeWidth="3" strokeLinejoin="round" />
             <path d="M19 55 A31 29 0 0 0 81 55" stroke={BUTTER_DEEP} strokeWidth="3.2" strokeLinecap="round" />
