@@ -30,7 +30,7 @@ export type ContactRewardFilter = z.infer<typeof ContactRewardFilterSchema>;
 export const ContactSortSchema = z.enum(['newest', 'name']);
 export type ContactSort = z.infer<typeof ContactSortSchema>;
 
-export const WalletHeroStyleSchema = z.enum(['B-taco']);
+export const WalletHeroStyleSchema = z.enum(['B-taco', 'B-taco-photo']);
 export type WalletHeroStyle = z.infer<typeof WalletHeroStyleSchema>;
 
 /** `#RRGGBB`. Null on the API clears the override and the pass falls back to brandColor. */

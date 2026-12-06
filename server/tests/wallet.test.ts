@@ -519,7 +519,7 @@ describe('Google Wallet back end', () => {
 
     it('rejects an unknown style with 400 and leaves the generic hero', async () => {
       const owner = await loginAs('owner@demo-bistro.local');
-      for (const value of ['trattoria', 'b-taco', 'B-Taco', '']) {
+      for (const value of ['trattoria', 'b-taco', 'B-Taco', 'photo', '']) {
         const res = await request(app)
           .patch('/api/restaurant/settings')
           .set('Authorization', `Bearer ${owner}`)
@@ -564,6 +564,31 @@ describe('Google Wallet back end', () => {
       );
 
       await expect(wallet.resyncRestaurantBySlug('nope')).rejects.toMatchObject({ status: 404, code: 'NOT_FOUND' });
+    });
+
+    it('re-patches B-taco-photo with the strip hero at N=5 and clears it at N=3', async () => {
+      const { objectId } = await giveElenaAPass();
+      const owner = await loginAs('owner@demo-bistro.local');
+      const auth = { Authorization: `Bearer ${owner}` };
+      const strip = 'https://rl.example/wallet/B-taco-photo/stamps-5-3.png';
+
+      const set = await request(app).patch('/api/restaurant/settings').set(auth).send({ walletHeroStyle: 'B-taco-photo' });
+      expect(set.status).toBe(200);
+      expect(set.body.restaurant.walletHeroStyle).toBe('B-taco-photo');
+      await vi.waitFor(() => expect(client.callsOf('patchObject').length).toBeGreaterThan(0));
+      expect(client.callsOf('patchObject').at(-1)!.objectId).toBe(objectId);
+      expect(client.callsOf('patchObject').at(-1)!.patch.heroImage?.sourceUri.uri).toBe(strip);
+
+      const beforeN = client.callsOf('patchObject').length;
+      expect((await request(app).patch('/api/restaurant/settings').set(auth).send({ stampsRequired: 3 })).status).toBe(200);
+      await vi.waitFor(() => expect(client.callsOf('patchObject').length).toBeGreaterThan(beforeN));
+      expect(client.callsOf('patchObject').at(-1)!.patch.heroImage).toBeNull();
+      expect(client.callsOf('patchObject').at(-1)!.patch.loyaltyPoints.balance.string).toBe('3 / 3');
+
+      const wallet = new WalletService(pool, runtimeWith(client, true), () => currentNow);
+      const result = await wallet.resyncRestaurantBySlug('demo-bistro');
+      expect(result).toMatchObject({ slug: 'demo-bistro', walletHeroStyle: 'B-taco-photo', patched: 1, failed: 0 });
+      expect(client.callsOf('patchObject').at(-1)!.patch.heroImage).toBeNull();
     });
   });
 

@@ -235,6 +235,23 @@ describe('wallet heroImage', () => {
       'https://rl.example/wallet/stamps-5-3.png'
     );
   });
+
+  it('uses /wallet/B-taco-photo/stamps-5-{n}.png when N is 5, and null when N is 3', () => {
+    const photo = (stampCount: number, stampsRequired: number) => ({
+      ...card(stampCount, stampsRequired),
+      walletHeroStyle: 'B-taco-photo' as const,
+    });
+    expect(heroImageFor(base, photo(0, 5))?.sourceUri.uri).toBe('https://rl.example/wallet/B-taco-photo/stamps-5-0.png');
+    expect(heroImageFor(base, photo(3, 5))?.sourceUri.uri).toBe('https://rl.example/wallet/B-taco-photo/stamps-5-3.png');
+    expect(heroImageFor(base, photo(5, 5))?.sourceUri.uri).toBe('https://rl.example/wallet/B-taco-photo/stamps-5-5.png');
+    expect(buildPatch(base, photo(3, 5)).heroImage?.sourceUri.uri).toBe(
+      'https://rl.example/wallet/B-taco-photo/stamps-5-3.png'
+    );
+    expect(heroImageFor(base, photo(3, 3))).toBeNull();
+    expect(buildPatch(base, photo(3, 3)).heroImage).toBeNull();
+    const inserted = buildObject('iss', base, 'demo-bistro', 'iss.rl_demo-bistro_abc', 'rlp_' + 'a'.repeat(32), photo(3, 3));
+    expect(inserted.heroImage).toBeUndefined();
+  });
 });
 
 describe('parseResyncArgs', () => {
