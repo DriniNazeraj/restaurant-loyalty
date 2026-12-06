@@ -25,6 +25,10 @@ export type PublicRestaurant = {
   consentText: string;
   offerActive: boolean;
   rewardExpiryDays: number | null;
+  /** Per-restaurant stamp / Wallet hero style (`"B-taco"`, `"B-taco-photo"`, or null for the default look). */
+  walletHeroStyle?: string | null;
+  /** Pass `hexBackgroundColor` (e.g. `"#2A1A14"` for B-taco-photo, or null). The client does not use this yet. */
+  walletBackgroundColor?: string | null;
 };
 
 export type StaffRestaurant = PublicRestaurant & {

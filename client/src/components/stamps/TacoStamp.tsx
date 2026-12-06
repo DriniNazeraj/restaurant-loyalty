@@ -1,0 +1,38 @@
+/**
+ * Serendiville "Fill the taco" stamp (B-taco, DESIGN.md §13.2): filled = a loaded taco, empty = a dashed
+ * empty shell. Original [PH] SVG (same paths as the Wallet heroes, site-surface colours). Decorative:
+ * the grid that holds it carries the label. Reads at 40px.
+ */
+import { BURGUNDY, DASH, SHELL } from "@/components/stamps/taco-art";
+
+const BUTTER = "#F5D77A";
+const BUTTER_DEEP = "#E2B94E";
+const OLIVE = "#6B7A3A";
+const TOMATO = "#D9473B";
+const LETTUCE =
+  "M12 52 C6 44 12 36 19 40 C18 30 28 26 32 34 C36 24 47 25 49 34 C53 26 63 27 64 36 C70 30 80 33 78 42 C86 40 92 47 88 52 Z";
+
+export function TacoStamp({ filled, size }: { filled: boolean; size: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 100 100" fill="none" aria-hidden="true" focusable="false">
+      <g transform="rotate(-34 50 56)">
+        {filled ? (
+          <>
+            <path d={LETTUCE} fill={OLIVE} stroke={BURGUNDY} strokeWidth={2.2} strokeLinejoin="round" />
+            <circle cx="30" cy="42" r="5.8" fill={TOMATO} stroke={BURGUNDY} strokeWidth="1.5" />
+            <circle cx="49" cy="40" r="6.2" fill={TOMATO} stroke={BURGUNDY} strokeWidth="1.5" />
+            <circle cx="68" cy="44" r="5.2" fill={TOMATO} stroke={BURGUNDY} strokeWidth="1.5" />
+            <path d="M20 47 l4 5 M38 48 l4 5 M58 49 l5 4 M76 48 l3 5" stroke={BUTTER} strokeWidth="3.2" strokeLinecap="round" />
+            <path d={SHELL} fill={BUTTER} stroke={BURGUNDY} strokeWidth="3" strokeLinejoin="round" />
+            <path d="M19 55 A31 29 0 0 0 81 55" stroke={BUTTER_DEEP} strokeWidth="3.2" strokeLinecap="round" />
+          </>
+        ) : (
+          <>
+            <path d={SHELL} {...DASH} />
+            <path d="M20 50 A30 28 0 0 0 80 50" {...DASH} opacity=".45" />
+          </>
+        )}
+      </g>
+    </svg>
+  );
+}

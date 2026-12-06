@@ -517,7 +517,7 @@ Google picks the text colour itself; all five are dark enough for white text.
 - Use **Google's official button asset** (SVG, from the brand guidelines page), unaltered: no recolouring, no radius change, no custom text. It renders as a link to the signed save URL. Height `h-14` (56px; Google's minimum is 48dp). Use the English asset unless Google ships an Albanian one. Google ships only the black badge, so it's black on every theme. On luxe (near-black page) put it on a light plate behind it, `inline-flex rounded-xl bg-[#F3EDE2] p-2` (8px clear space), and leave the badge itself untouched.
 - Under it, `text-sm text-muted-foreground`: "Your stamp card updates by itself when staff add a stamp."
 - It shows on every reward state (active, redeemed, expired), because the stamp card is separate from the welcome reward.
-- **Hidden** when: the device is iOS (Apple Wallet comes later), or the save-link request fails or Wallet isn't configured (mocks, no issuer yet). Hide it quietly, with no error. The reward screen must never wait on it: load the link after the ticket renders, and keep the slot height fixed (`min-h-14`) so nothing shifts.
+- **Hidden** when: the device is iOS (Apple Wallet comes later), or the save-link request fails or Wallet isn't configured (mocks, no issuer yet). Hide it quietly, with no error. The reward screen must never wait on it: load the link after the ticket renders, and keep the slot height fixed so nothing shifts: reserve the badge's full 71px (55px badge + 8px clear space on each side) on every theme. QA L1, PR #8. Hide the badge on a 200 with no `saveUrl` or after a 10s timeout. The scan caption gets a dark backing.
 - **Not on §3.3** (already claimed, other device). Only the device that proved ownership gets the card, so a phone number alone can't fetch someone's name or card.
 - Customers that staff added (no QR sign-up) get no pass in this version. They can get one later by scanning the QR, which matches them by phone.
 - Test id: `wallet-add`.
@@ -548,3 +548,57 @@ Yes, the stamp screen gets a scan option, because scanning beats typing at a bus
 - The restaurant's real logo (the monogram is [PH]), and whether to add a logo upload to settings.
 - Stamp N is still 5 [PH]. The stamp art only exists for 5; if Drini picks another number, I'll draw that set.
 - Google Wallet issuer account and service account key (back end requests these).
+
+## 13. Serendiville stamp directions (preview only, 2026-12-05)
+Serendiville is a real Tex-Mex restaurant in Tirana (since 2004, a villa with a big garden terrace, known for margaritas, "Little Mexico"). The vibe comes from public listings only. No logo, photos or brand assets are copied, and every motif below is our own [PH]. The Wallet bg must be at least 4.5:1 with white text (all checked).
+| # | direction | Wallet bg / page | accents | filled stamp · empty stamp | fonts |
+|---|---|---|---|---|---|
+| 1 | **Talavera tile** (my pick) | cobalt `#1E4FA0` (7.8:1) / cream `#FBF5E9` | marigold `#F2B33D` | 8-petal tile rosette · dashed square tile | Fraunces + DM Sans |
+| 2 | **Papel picado fiesta** | magenta `#B0145A` (6.8:1) / white | turquoise `#14A3A3`, marigold | cut-paper flag with punched holes · flag outline on a string | Lilita One + Nunito |
+| 3 | **Lotería card** | ink `#1A1A1A` (17.4:1) / off-white `#F6F1E7` | chile red `#C8102E` | numbered card tile with a food icon (taco, chile, lime, cactus, margarita) · empty numbered frame | Rye (numbers only) + Karla |
+| 4 | **Desert ranch** | terracotta `#9A3B1E` (7.0:1) / sand `#F1E2C6` | sage `#5F6F52` | branding-iron star "burn" mark · faint stitched circle | Alfa Slab One + Karla |
+| 5 | **Garden cantina at night** | agave `#1F4D3A` (9.6:1) / `#F7F3E8` | lime `#A8C83A`, bulb `#F7D774` | glowing string-light bulb (lit) · unlit bulb outline on a wire | Playfair Display + Manrope |
+- No sombreros or caricatures. Keep it craft and food, not costume.
+- Wallet hero rules still apply: transparent PNG about 1032×812, no text in the art, a 3 + 2 layout for N = 5.
+
+### 13.2 Serendiville round 2 (Drini rejected all of 13.1)
+New motifs and new fonts, Google Fonts only. The references are inspiration only, not copied. Every Wallet colour passes 4.5:1 with white.
+| # | direction | inspired by | Wallet bg / page / accent | stamp (filled · empty) | fonts |
+|---|---|---|---|---|---|
+| A | **Punched ticket** (my pick) | [Coffee Point Identity](https://www.behance.net/gallery/69244315/Coffee-Point-Identity) | navy `#22314A` (13.1:1) / kraft `#E9D8BF` / chile `#C8462B` | a real punched hole showing the card colour through · small dotted ring with the visit number | Space Grotesk + Space Mono |
+| B | **Fill the taco** | [Rocco's gelato cone card](https://www.behance.net/gallery/254283563/Roccos-Italian-Gelateria-Brand-Identity) | burgundy `#7A1F2B` (10.2:1) / cream `#FFF7E8` / butter `#F5D77A`, olive `#6B7A3A` | a loaded taco · an empty shell outline | Bricolage Grotesque + Inter |
+| C | **Linocut ink** | [Linocut stamps for a cafe](https://www.behance.net/gallery/28419421/A-Set-of-Linocut-Stamps-for-a-Cafe) | ink `#2B2B2B` (14.2:1) / paper `#F4EFE6` / red ink `#B3261E` | a rough hand-carved print (chile, lime, corn, agave, cup), slightly rotated with ink texture · faint pencil outline | Young Serif + Work Sans |
+| D | **App-clean** | [Hoot stamp card app](https://www.darynadvirna.com/hoot-app) | teal `#0F6E6E` (6.0:1) / white / lime `#C6E86B` | a solid coin with a small icon plus a progress bar · a flat grey coin | Unbounded + Figtree |
+| E | **Monogram seal** | [Bagel and Fox monogram stamps](https://www.behance.net/gallery/147920405/Bagel-and-Fox-Coffee) | smoke `#2A2623` (15.0:1) / `#F3EEE7` / copper `#B06A3B` | a round "S" seal [PH monogram, not their logo] · a debossed ghost seal | Instrument Serif + Geist |
+- 13.2 calls (after the v2 preview): E Wallet hero uses an abstract mark (concentric ring + 8-point star), no letters; the "S" seal stays on the site card only. B adds coral `#D9473B` as an accent token (tomato only, never text).
+
+### 13.3 Decision: Drini picked B, "Fill the taco" (2026-12-06) and how it is built
+- Drini's pick, in his words: "Fill the tacos i love that put that". A, C, D and E are dropped; their previews stay outside the repo.
+- **Per-restaurant, never per-slug.** The client reads the restaurant's stamp style key (`"B-taco"`, or null for the default look) from the restaurant data it already fetches. Unknown or null values fall back to the current theme. The API field is `walletHeroStyle` (`"B-taco"`, `"B-taco-photo"`, or null) on the public restaurant, login, `/auth/me`, and owner settings GET/PATCH. `"B-taco-photo"` uses the same site look (see 14.1).
+- **Mechanism.** `lib/stamp-style.ts` sets `html[data-stamp-style="B-taco"]`; `styles/stamp-styles.css` overrides the same tokens as a theme (burgundy `#7A1F2B`, cream `#FFF7E8`, butter `#F5D77A`; olive and tomato live in the art only). The brand-colour tint is skipped for a styled restaurant, and the theme demo switcher turns the style off in that tab.
+- **Fonts.** Bricolage Grotesque 600/700/800 + Inter 400/600 (OFL, `@fontsource` latin subsets), one lazy chunk that only styled restaurants download.
+- **Stamp card (staff stamp screen, `data-testid="stamp-card"`).** Filled = loaded taco, empty = dashed shell, 3+2 for N = 5 (two even rows up to 8, rows of 5 beyond), 64px at N = 5, readable at 40px. The grid is `role="img"` labelled "X of N stamps collected". Test ids: `stamp-grid`, `stamp-row`, `taco-stamp` (`data-filled`, `data-next`).
+- **Customer pages.** Same layout, themed through the tokens. The hero swaps the stock photo for a flat burgundy band with an original dashed-shell scatter (same box, same text slots, no photo credit).
+- **Wallet.** Heroes are `client/public/wallet/<style>/stamps-5-{0..5}.png` (1032×812). `B-taco` is the taco strip (transparent, no text). `B-taco-photo` is the Restaurant photo pass (see 14.1): six identical `[PH photo]` frames until Drini's photo is swapped in. Back end owns the path, the generic fallback and the refresh for already-saved cards.
+- Still [PH]: 5 stamps per card, the reward title, the Serendiville logo and name styling (the "S" monogram on the pass is [PH], not their logo).
+- There is no customer-facing stamp card page in the app yet (the customer sees the reward ticket; the stamp card is staff-side and in Wallet). If one is added, reuse `TacoStamp` and `stampRows`.
+
+## 14. Serendiville Wallet pass themes (preview, 2026-12-06)
+Google Wallet gives us a flat `hexBackgroundColor`, a circle-masked logo and a hero image. Pass text is white; every bg must pass 4.5:1 vs white or the server swaps it to `#1A1A1A`. All heroes are 1032×812 PNGs with no text. The taco strip keeps the 3+2 layout.
+Why it showed orange-red: the pass bg comes from `brand_color` (§12.4b), and Serendiville's is most likely still a seed value like `#B83A22`, not `walletHeroStyle`. Fix: the chosen pass theme sets `hexBackgroundColor`.
+| # | theme | bg | text (Google auto) | logo [PH "S" until the real logo] | hero |
+|---|---|---|---|---|---|
+| 1 | **Burgundy classic** (my pick) | `#7A1F2B` | white, 10.2:1 | cream `#FFF7E8` disc, burgundy S | current taco strip (butter shells, coral tomatoes) |
+| 2 | **Agave night** (replaces Cream day: the server swaps any bg under 4.5:1 vs white to `#1A1A1A`, so light bgs can't ship) | `#1F4A44` | white | butter disc, agave S | taco strip, butter shells |
+| 3 | **Olive garden** | `#4E5A2B` | white, 7.4:1 | butter `#F5D77A` disc, olive S | taco strip, butter shells (5.3:1 on olive) |
+| 4 | **Restaurant photo** | `#2A1A14` espresso (taken from a dark tone in the photo) | white, 16.7:1 | cream disc, espresso S | static photo of the villa/garden, cover-cropped to 1032×812, no faces, no text, no logos on signs. No stamp strip; progress is the "Stamps 3 / 5" row. One image, not 6. |
+| 5 | **Midnight cantina** | `#1B2233` | white, 15.9:1 | butter disc, midnight S | taco strip with butter shells (11.3:1) and coral tomatoes |
+Photo rules: the live pass only uses a photo Drini or the restaurant supplies, with their OK. A photo scraped from Google Maps, TripAdvisor or Instagram is someone else's copyright and can show guests' faces. Until Drini's photo arrives, the preview uses a clearly marked `[PH photo]` frame, never stock art passed off as Serendiville.
+
+### 14.1 Decision: Drini picked 4, Restaurant photo (2026-12-06) and how it is built
+- Style key `walletHeroStyle: "B-taco-photo"`. The site resolves it to the same B-taco look (taco stamps, burgundy/cream/butter tokens, Bricolage Grotesque + Inter). Only the Wallet hero differs. Unknown or null values still fall back to the current theme.
+- Pass background `#2A1A14` (16.7:1 vs white). Back end exposes this as `walletBackgroundColor` (hex or null) on the public restaurant, login, `/auth/me` and owner settings. The client types the field but does not apply it; the pass colour is a server concern.
+- Wallet heroes are `client/public/wallet/B-taco-photo/stamps-5-{0..5}.png` (1032×812). All six files are identical so the existing `/wallet/<style>/stamps-5-N.png` path works with no special case. There is no stamp strip in the photo hero; progress is the "Stamps N / 5" row on the pass.
+- The committed files are a clearly marked `[PH photo]` / "Restaurant photo goes here" frame, never a scraped listing photo (Wanderlog, Tripadvisor, Instagram). The live pass only uses a photo Drini or the restaurant supplies, with their OK: no faces, no text, no logos on signs.
+- To swap in Drini's photo: `node scripts/wallet-photo-hero.mjs path/to/photo.jpg` cover-crops to 1032×812, overwrites the six files, then commit that one change. If ImageMagick or Python 3 with Pillow is not available, crop to 1032×812 PNG first (the command is in the script header) and pass that file to the script. Do not commit a preview photo that is not cleared for shipping.
+- Google caches pass images by URL, so replacing a file in place may not refresh already-saved cards. Back end documents the cache-busting rename (or the equivalent refresh).

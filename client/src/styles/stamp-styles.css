@@ -1,0 +1,63 @@
+/*
+ * DESIGN.md §13.2: per-restaurant stamp styles on html[data-stamp-style] (set from the restaurant's
+ * `walletHeroStyle`, see lib/stamp-style.ts). Same variable contract as themes.css, loaded after it, so a
+ * styled restaurant overrides whatever data-theme is active; other restaurants never match.
+ * Contrast (on #FFF7E8 / card #FFFDF7): ink 13.8, muted 8.6, primary 9.6, input edge 5.3.
+ */
+
+/* B-taco: burgundy / cream / butter / olive. Tomato #D9473B is for the tomatoes in the art only, never text. */
+html[data-stamp-style="B-taco"] {
+    --background: #FFF7E8;
+    --foreground: #4A1620;
+    --card: #FFFDF7;
+    --card-foreground: #4A1620;
+    --popover: #FFFDF7;
+    --popover-foreground: #4A1620;
+    --primary: #7A1F2B;
+    --primary-foreground: #FFF7E8;
+    --secondary: #F5D77A;
+    --secondary-foreground: #4A1620;
+    --muted: #F6E9C8;
+    --muted-foreground: #6B3A41;
+    --accent: #F6E9C8;
+    --accent-foreground: #4A1620;
+    --border: #E4CFA0;
+    --input: #8C5F63;
+    --ring: #7A1F2B;
+    --ticket: #F5D77A;
+    --ticket-foreground: #4A1620;
+    --destructive: #B42318;
+    --destructive-foreground: #FFFFFF;
+    --success: #1E7A46;
+    --success-foreground: #FFFFFF;
+    --warning: #B45309;
+    --font-heading: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
+    --font-body: "Inter", ui-sans-serif, system-ui, sans-serif;
+    --radius: 1rem;
+    --btn-radius: 1rem;
+    --btn-case: none;
+    --btn-tracking: normal;
+    --btn-shadow: 0 4px 0 #4A1220;
+    --btn-weight: 700;
+    --btn-size: 1.125rem;
+    --heading-weight: 800;
+    --heading-tracking: -0.02em;
+    --h1-size: 2.25rem;
+    --h1-size-sm: 1.875rem;
+    --btn-arrow: none;
+}
+
+/* Signature: 2px burgundy edge (outline, so the box doesn't grow) + a hard 5px burgundy drop. */
+html[data-stamp-style="B-taco"] :is(.theme-card, [data-slot="card"], [data-testid="stamp-card"]) {
+    outline: 2px solid var(--primary);
+    outline-offset: -2px;
+    box-shadow: 0 5px 0 var(--primary);
+}
+html[data-stamp-style="B-taco"] .btn-primary:hover:not(:disabled) {
+    background-color: var(--primary);
+    filter: brightness(1.12);
+}
+html[data-stamp-style="B-taco"] .btn-primary:active:not(:disabled) {
+    transform: translateY(3px);
+    box-shadow: none;
+}
