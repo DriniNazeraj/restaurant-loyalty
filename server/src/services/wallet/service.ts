@@ -3,7 +3,7 @@ import jwt from 'jsonwebtoken';
 import type { Pool } from 'pg';
 import { AppError } from '../../utils/errors.js';
 import { getStampCustomerState } from '../stamps.js';
-import type { StampCustomerStateResponse } from '../../schemas.js';
+import type { StampCustomerStateResponse, WalletHeroStyle } from '../../schemas.js';
 import {
   buildClass,
   buildObject,
@@ -25,9 +25,12 @@ interface RestaurantRow {
   brand_color: string;
   stamps_required: number;
   stamp_reward_title: string;
+  wallet_hero_style: WalletHeroStyle | null;
+  wallet_background_color: string | null;
 }
 
-const RESTAURANT_COLUMNS = 'id, slug, name, brand_color, stamps_required, stamp_reward_title';
+const RESTAURANT_COLUMNS =
+  'id, slug, name, brand_color, stamps_required, stamp_reward_title, wallet_hero_style, wallet_background_color';
 
 function passRestaurant(r: RestaurantRow): PassRestaurant {
   return {
@@ -36,6 +39,7 @@ function passRestaurant(r: RestaurantRow): PassRestaurant {
     brandColor: r.brand_color,
     stampsRequired: r.stamps_required,
     stampRewardTitle: r.stamp_reward_title,
+    walletBackgroundColor: r.wallet_background_color,
   };
 }
 
@@ -52,12 +56,13 @@ export interface SaveLinkResult {
   mock: boolean;
 }
 
-function cardFromState(state: StampCustomerStateResponse): PassCardState {
+function cardFromState(state: StampCustomerStateResponse, walletHeroStyle: PassCardState['walletHeroStyle']): PassCardState {
   return {
     customerName: state.contact.name,
     stampCount: state.card.stampCount,
     stampsRequired: state.card.stampsRequired,
     rewardTitle: state.card.rewardTitle,
+    walletHeroStyle: walletHeroStyle ?? null,
   };
 }
 
@@ -111,7 +116,7 @@ export class WalletService {
     try {
       await runtime.client.ensureClass(buildClass(runtime.issuerId, runtime.publicBaseUrl, passRestaurant(restaurant)));
       await runtime.client.upsertObject(
-        buildObject(runtime.issuerId, runtime.publicBaseUrl, restaurant.slug, pass.object_id, pass.pass_token, cardFromState(state))
+        buildObject(runtime.issuerId, runtime.publicBaseUrl, restaurant.slug, pass.object_id, pass.pass_token, cardFromState(state, restaurant.wallet_hero_style))
       );
       // Already-full card at first save: mark notified so a later patch (settings, etc.) does not fire "Your Reward Is Ready".
       if (state.card.rewardReady && state.card.id) {
@@ -196,6 +201,57 @@ export class WalletService {
     }
   }
 
+  /**
+   * Re-push the class and every pass for a restaurant (CLI: `npm run wallet:resync -- <slug>`).
+   * Waits for each pass. Works in mock mode. Throws if Wallet is off or the slug is unknown.
+   */
+  async resyncRestaurantBySlug(slug: string): Promise<{
+    slug: string;
+    name: string;
+    walletHeroStyle: string | null;
+    passCount: number;
+    patched: number;
+    failed: number;
+  }> {
+    if (!this.runtime) {
+      throw new AppError(503, 'WALLET_NOT_CONFIGURED', 'Google Wallet is not set up on this server');
+    }
+    const restRes = await this.pool.query<RestaurantRow>(
+      `SELECT ${RESTAURANT_COLUMNS} FROM restaurants WHERE slug = $1`,
+      [slug]
+    );
+    const restaurant = restRes.rows[0];
+    if (!restaurant) throw new AppError(404, 'NOT_FOUND', `Restaurant not found: ${slug}`);
+
+    await this.runtime.client.ensureClass(
+      buildClass(this.runtime.issuerId, this.runtime.publicBaseUrl, passRestaurant(restaurant))
+    );
+
+    const passes = await this.pool.query<{ contact_id: string }>(
+      `SELECT contact_id FROM wallet_passes WHERE restaurant_id = $1`,
+      [restaurant.id]
+    );
+    let patched = 0;
+    let failed = 0;
+    for (const row of passes.rows) {
+      await this.syncContact(row.contact_id);
+      const errRes = await this.pool.query<{ last_sync_error: string | null }>(
+        `SELECT last_sync_error FROM wallet_passes WHERE contact_id = $1`,
+        [row.contact_id]
+      );
+      if (errRes.rows[0]?.last_sync_error) failed += 1;
+      else patched += 1;
+    }
+    return {
+      slug: restaurant.slug,
+      name: restaurant.name,
+      walletHeroStyle: restaurant.wallet_hero_style,
+      passCount: passes.rows.length,
+      patched,
+      failed,
+    };
+  }
+
   private async runContactSync(contactId: string): Promise<void> {
     const runtime = this.runtime;
     if (!runtime) return;
@@ -207,9 +263,14 @@ export class WalletService {
       const pass = passRes.rows[0];
       if (!pass) return;
       try {
+        const restRes = await this.pool.query<Pick<RestaurantRow, 'wallet_hero_style'>>(
+          `SELECT wallet_hero_style FROM restaurants WHERE id = $1`,
+          [pass.restaurant_id]
+        );
+        const style = restRes.rows[0]?.wallet_hero_style ?? null;
         const state = await getStampCustomerState(this.pool, pass.restaurant_id, contactId, this.clock());
         if (!state) return;
-        await runtime.client.patchObject(pass.object_id, buildPatch(runtime.publicBaseUrl, cardFromState(state)));
+        await runtime.client.patchObject(pass.object_id, buildPatch(runtime.publicBaseUrl, cardFromState(state, style)));
         const { card } = state;
         if (card.rewardReady && card.id && card.id !== pass.reward_notified_card_id) {
           // one notification per card, on the stamp that fills it
