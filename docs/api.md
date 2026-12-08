@@ -332,6 +332,14 @@ In real mode the server parses `GOOGLE_WALLET_SA_KEY_B64` at boot (base64 JSON w
   - When N is anything else, the hero is omitted on insert. On every later PATCH the field is always sent: the Image when N = 5, or `"heroImage": null` when N ≠ 5. That is Google's documented PATCH delete semantics (set the field to `null`); do not send an empty Image object, and do not use a full PUT/update just to clear it. `updateMask` is not required for the raw REST client because `JSON.stringify` keeps the null.
 - `walletHeroStyle` lives on `restaurants.wallet_hero_style` (migration `005_wallet_hero_style.sql`; `007_wallet_hero_style_b_taco_photo.sql` adds `B-taco-photo` to the check). Known values are the zod enum `['B-taco', 'B-taco-photo']`; `null` is the generic set. Both styles use the strip rule above (`/wallet/<style>/stamps-5-{n}.png` when N = 5, no hero when N ≠ 5). Demo-bistro is seeded with `null`. For Serendiville: as the restaurant owner, `PATCH /api/restaurant/settings` with `{ "walletHeroStyle": "B-taco" }` or `{ "walletHeroStyle": "B-taco-photo" }`, then run `npm run wallet:resync -- <slug>` so already-saved passes are patched with the new hero URL. The front end must serve `client/public/wallet/B-taco/stamps-5-0.png` … `stamps-5-5.png` and `client/public/wallet/B-taco-photo/stamps-5-0.png` … `stamps-5-5.png` (and the generic `/wallet/stamps-5-*.png` for restaurants with no style).
 
+#### Swapping the photo hero
+Google Wallet caches hero images by URL, so overwriting `client/public/wallet/B-taco-photo/stamps-5-0.png` … `stamps-5-5.png` under the same URL does not reliably refresh already-saved passes. The safe swap is a new URL:
+- Add a new style key (for example `B-taco-photo-2`) to the `walletHeroStyle` zod enum (`WalletHeroStyleSchema`, one line) and to the `restaurants_wallet_hero_style_known` check (a migration in the same shape as `007_wallet_hero_style_b_taco_photo.sql`). The check has to allow the value or the owner PATCH fails.
+- Ship the new PNGs at `client/public/wallet/B-taco-photo-2/stamps-5-0.png` … `stamps-5-5.png`.
+- As the owner, `PATCH /api/restaurant/settings` with `{ "walletHeroStyle": "B-taco-photo-2" }`, then `npm run wallet:resync -- <slug>`.
+
+A fresh database has `walletBackgroundColor` null, so the pass uses `brandColor` until the owner sets it (for example `#2A1A14` for the photo theme) and resyncs.
+
 #### `POST /api/public/restaurants/:slug/wallet/google`
 - Auth: customer `deviceToken` from QR signup, as header `Authorization: Bearer <deviceToken>` (same token the claim flow uses; must belong to this restaurant). Rate-limited `15/min` per IP.
 - Body: none.
