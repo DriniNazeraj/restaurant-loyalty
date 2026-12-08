@@ -335,8 +335,10 @@ In real mode the server parses `GOOGLE_WALLET_SA_KEY_B64` at boot (base64 JSON w
 #### Swapping the photo hero
 Google Wallet caches hero images by URL, so overwriting `client/public/wallet/B-taco-photo/stamps-5-0.png` … `stamps-5-5.png` under the same URL does not reliably refresh already-saved passes. The safe swap is a new URL:
 - Add a new style key (for example `B-taco-photo-2`) to the `walletHeroStyle` zod enum (`WalletHeroStyleSchema`, one line) and to the `restaurants_wallet_hero_style_known` check (a migration in the same shape as `007_wallet_hero_style_b_taco_photo.sql`). The check has to allow the value or the owner PATCH fails.
-- The front end only recognises keys listed in `client/src/lib/stamp-style-registry.ts` (that file is on PR #10). Add the new key to `WALLET_HERO_STYLE_IDS` and map it to `"B-taco"` in `SITE_THEME`. Otherwise the customer site falls back to the default theme.
-- Ship the new PNGs at `client/public/wallet/B-taco-photo-2/stamps-5-0.png` … `stamps-5-5.png`.
+- The front end only recognises keys listed in `client/src/lib/stamp-style-registry.ts` (that file is on PR #10). Otherwise the customer site falls back to the default theme. Do these in order:
+  1. Add the new key (for example `B-taco-photo-2`) to `WALLET_HERO_STYLE_IDS`.
+  2. Map it to `"B-taco"` in `SITE_THEME`.
+  3. `scripts/wallet-photo-hero.mjs <photo>` (also on PR #10) always writes six identical frames to `client/public/wallet/B-taco-photo/`. Run `node scripts/wallet-photo-hero.mjs <photo>`, then copy `stamps-5-0.png` … `stamps-5-5.png` into `client/public/wallet/<new-key>/` (for example `client/public/wallet/B-taco-photo-2/`).
 - As the owner, `PATCH /api/restaurant/settings` with `{ "walletHeroStyle": "B-taco-photo-2" }`, then `npm run wallet:resync -- <slug>`.
 
 A fresh database has `walletBackgroundColor` null, so the pass uses `brandColor` until the owner sets it (for example `#2A1A14` for the photo theme) and resyncs.
