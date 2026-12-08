@@ -30,6 +30,15 @@ export type ContactRewardFilter = z.infer<typeof ContactRewardFilterSchema>;
 export const ContactSortSchema = z.enum(['newest', 'name']);
 export type ContactSort = z.infer<typeof ContactSortSchema>;
 
+export const WalletHeroStyleSchema = z.enum(['B-taco', 'B-taco-photo']);
+export type WalletHeroStyle = z.infer<typeof WalletHeroStyleSchema>;
+
+/** `#RRGGBB`. Null on the API clears the override and the pass falls back to brandColor. */
+export const WalletBackgroundColorSchema = z
+  .string()
+  .trim()
+  .regex(/^#[0-9A-Fa-f]{6}$/, 'Wallet background color must be a 6-digit hex code');
+
 export const StampAuditActionSchema = z.enum([
   'add_stamp',
   'undo_stamp',
@@ -66,6 +75,8 @@ export const PublicRestaurantSchema = z.object({
   consentText: z.string(),
   offerActive: z.boolean(),
   rewardExpiryDays: z.number().int().positive().nullable(),
+  walletHeroStyle: WalletHeroStyleSchema.nullable(),
+  walletBackgroundColor: WalletBackgroundColorSchema.nullable(),
 });
 export type PublicRestaurant = z.infer<typeof PublicRestaurantSchema>;
 
@@ -424,6 +435,8 @@ export const UpdateRestaurantSettingsRequestSchema = z
     rewardExpiryDays: z.number().int().min(1).max(3650).nullable().optional(),
     stampsRequired: z.number().int().min(3).max(20).optional(),
     stampRewardTitle: z.string().trim().min(1).max(60).optional(),
+    walletHeroStyle: WalletHeroStyleSchema.nullable().optional(),
+    walletBackgroundColor: WalletBackgroundColorSchema.nullable().optional(),
   })
   .refine((data) => Object.keys(data).length > 0, {
     message: 'At least one setting field must be provided',

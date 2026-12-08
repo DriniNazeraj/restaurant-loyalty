@@ -39,13 +39,15 @@ export function createRestaurantRouter(pool: Pool, requireStaffAuth: RequestHand
       if (d.rewardExpiryDays !== undefined) addSet('reward_expiry_days', d.rewardExpiryDays);
       if (d.stampsRequired !== undefined) addSet('stamps_required', d.stampsRequired);
       if (d.stampRewardTitle !== undefined) addSet('stamp_reward_title', d.stampRewardTitle);
+      if (d.walletHeroStyle !== undefined) addSet('wallet_hero_style', d.walletHeroStyle);
+      if (d.walletBackgroundColor !== undefined) addSet('wallet_background_color', d.walletBackgroundColor);
 
       const result = await pool.query<RestaurantRow>(
         `UPDATE restaurants
          SET ${sets.join(', ')}
          WHERE id = $1
          RETURNING id, slug, name, tagline, reward_title, reward_description, brand_color,
-                   consent_text, timezone, reward_expiry_days, offer_active, stamps_required, stamp_reward_title`,
+                   consent_text, timezone, reward_expiry_days, offer_active, stamps_required, stamp_reward_title, wallet_hero_style, wallet_background_color`,
         params
       );
 
@@ -58,7 +60,9 @@ export function createRestaurantRouter(pool: Pool, requireStaffAuth: RequestHand
         d.name !== undefined ||
         d.brandColor !== undefined ||
         d.stampsRequired !== undefined ||
-        d.stampRewardTitle !== undefined;
+        d.stampRewardTitle !== undefined ||
+        d.walletHeroStyle !== undefined ||
+        d.walletBackgroundColor !== undefined;
       if (walletRelevant) void wallet.syncRestaurant(row.id); // best-effort, after the update committed
 
       const body: UpdateRestaurantSettingsResponse = {

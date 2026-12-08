@@ -13,6 +13,7 @@
     "db:setup": "npm run db:setup --prefix server",
     "db:seed": "npm run db:seed --prefix server",
     "db:reset": "npm run db:reset --prefix server",
+    "wallet:resync": "npm run wallet:resync --prefix server --",
     "dev": "concurrently --kill-others-on-fail -n server,client -c blue,magenta \"npm:dev:server\" \"npm:dev:client\"",
     "dev:server": "npm run dev --prefix server",
     "dev:client": "npm run dev --prefix client",

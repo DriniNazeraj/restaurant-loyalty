@@ -118,7 +118,8 @@ describe('birthday week calculation (Europe/Tirane, Mon-Sun, Feb 29, Dec/Jan wra
 });
 
 import { contrastRatio, passBackgroundColor, PASS_BACKGROUND_FALLBACK } from '../src/utils/contrast.js';
-import { buildObject, buildPatch, displayStampCount, heroImageFor } from '../src/services/wallet/passes.js';
+import { buildClass, buildObject, buildPatch, displayStampCount, heroImageFor } from '../src/services/wallet/passes.js';
+import { parseResyncArgs } from '../src/scripts/walletResync.js';
 
 describe('passBackgroundColor (DESIGN.md §12.4b)', () => {
   it('keeps colours that already have at least 4.5:1 against white', () => {
@@ -147,6 +148,38 @@ describe('passBackgroundColor (DESIGN.md §12.4b)', () => {
     expect(contrastRatio('#767676', '#FFFFFF')!).toBeGreaterThanOrEqual(4.5);
     expect(passBackgroundColor('#767676')).toBe('#767676');
     expect(contrastRatio('#777777', '#FFFFFF')!).toBeLessThan(4.5);
+  });
+});
+
+describe('wallet class background', () => {
+  const restaurant = {
+    slug: 'demo-bistro',
+    name: '[PH] Demo Bistro',
+    brandColor: '#B83A22',
+    stampsRequired: 5,
+    stampRewardTitle: 'Free dessert [PH]',
+  };
+
+  it('falls back to brandColor when walletBackgroundColor is null or omitted', () => {
+    expect(buildClass('iss', 'https://rl.example', restaurant).hexBackgroundColor).toBe('#B83A22');
+    expect(buildClass('iss', 'https://rl.example', { ...restaurant, walletBackgroundColor: null }).hexBackgroundColor).toBe(
+      '#B83A22'
+    );
+  });
+
+  it('uses the override when it has at least 4.5:1 against white', () => {
+    expect(buildClass('iss', 'https://rl.example', { ...restaurant, walletBackgroundColor: '#2A1A14' }).hexBackgroundColor).toBe(
+      '#2A1A14'
+    );
+  });
+
+  it('sends #1A1A1A when the override is below 4.5:1 against white', () => {
+    expect(buildClass('iss', 'https://rl.example', { ...restaurant, walletBackgroundColor: '#FFFFFF' }).hexBackgroundColor).toBe(
+      PASS_BACKGROUND_FALLBACK
+    );
+    expect(buildClass('iss', 'https://rl.example', { ...restaurant, walletBackgroundColor: '#FFFF00' }).hexBackgroundColor).toBe(
+      '#1A1A1A'
+    );
   });
 });
 
@@ -188,5 +221,43 @@ describe('wallet heroImage', () => {
     expect(stillOpen.loyaltyPoints.balance.string).toBe('6 / 8');
     expect(stillOpen.textModulesData[0]!.header).toBe('Reward');
     expect(stillOpen.heroImage).toBeNull();
+  });
+
+  it('uses /wallet/<style>/stamps-5-{n}.png when a style is set, and stays null when N is not 5', () => {
+    const styled = { ...card(3, 5), walletHeroStyle: 'B-taco' as const };
+    expect(heroImageFor(base, styled)?.sourceUri.uri).toBe('https://rl.example/wallet/B-taco/stamps-5-3.png');
+    expect(buildPatch(base, styled).heroImage?.sourceUri.uri).toBe('https://rl.example/wallet/B-taco/stamps-5-3.png');
+    expect(heroImageFor(base, { ...card(6, 5), walletHeroStyle: 'B-taco' })?.sourceUri.uri).toBe(
+      'https://rl.example/wallet/B-taco/stamps-5-5.png'
+    );
+    expect(heroImageFor(base, { ...card(3, 8), walletHeroStyle: 'B-taco' })).toBeNull();
+    expect(heroImageFor(base, { ...card(3, 5), walletHeroStyle: null })?.sourceUri.uri).toBe(
+      'https://rl.example/wallet/stamps-5-3.png'
+    );
+  });
+
+  it('uses /wallet/B-taco-photo/stamps-5-{n}.png when N is 5, and null when N is 3', () => {
+    const photo = (stampCount: number, stampsRequired: number) => ({
+      ...card(stampCount, stampsRequired),
+      walletHeroStyle: 'B-taco-photo' as const,
+    });
+    expect(heroImageFor(base, photo(0, 5))?.sourceUri.uri).toBe('https://rl.example/wallet/B-taco-photo/stamps-5-0.png');
+    expect(heroImageFor(base, photo(3, 5))?.sourceUri.uri).toBe('https://rl.example/wallet/B-taco-photo/stamps-5-3.png');
+    expect(heroImageFor(base, photo(5, 5))?.sourceUri.uri).toBe('https://rl.example/wallet/B-taco-photo/stamps-5-5.png');
+    expect(buildPatch(base, photo(3, 5)).heroImage?.sourceUri.uri).toBe(
+      'https://rl.example/wallet/B-taco-photo/stamps-5-3.png'
+    );
+    expect(heroImageFor(base, photo(3, 3))).toBeNull();
+    expect(buildPatch(base, photo(3, 3)).heroImage).toBeNull();
+    const inserted = buildObject('iss', base, 'demo-bistro', 'iss.rl_demo-bistro_abc', 'rlp_' + 'a'.repeat(32), photo(3, 3));
+    expect(inserted.heroImage).toBeUndefined();
+  });
+});
+
+describe('parseResyncArgs', () => {
+  it('reads the slug and rejects a missing one', () => {
+    expect(parseResyncArgs(['node', 'walletResync.ts', 'serendiville'])).toBe('serendiville');
+    expect(() => parseResyncArgs(['node', 'walletResync.ts'])).toThrow(/Usage/);
+    expect(() => parseResyncArgs(['node', 'walletResync.ts', '--help'])).toThrow(/Usage/);
   });
 });
